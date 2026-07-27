@@ -358,6 +358,36 @@ button {
   font: inherit;
 }
 
+.drop-fretboard {
+  --drop-fretboard-label-width: 2rem;
+  display: grid;
+  grid-template-columns: var(--drop-fretboard-label-width) repeat(12, minmax(0, 1fr));
+  row-gap: 0.15rem;
+}
+
+.drop-fretboard-header-row,
+.drop-fretboard-string-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: var(--drop-fretboard-label-width) repeat(12, minmax(0, 1fr));
+}
+
+.drop-fretboard-active-rail {
+  left: var(--drop-fretboard-label-width);
+}
+
+.drop-fretboard-cell {
+  min-width: 0;
+}
+
+.experience-root {
+  min-height: 100dvh;
+}
+
+.experience-mode:not([hidden]) {
+  min-height: 100dvh;
+}
+
 .horizontal-deadline-stage {
   box-shadow:
     inset 0 0 32px rgba(14, 165, 233, 0.05),
@@ -365,7 +395,7 @@ button {
 }
 
 .horizontal-travel-lane {
-  --lane-y: 51%;
+  --lane-y: 50%;
 }
 
 .horizontal-travel-lane-line {
@@ -552,7 +582,8 @@ button {
   width: var(--pick-art-size);
   max-width: none;
   height: auto;
-  transform: translate(-50%, 1%);
+  /* PNG opaque tip sits ~14px above the image bottom (14/394); nudge tip onto the lane. */
+  transform: translate(-50%, calc(100% * 14 / 394));
   transform-origin: bottom center;
 }
 
@@ -1486,13 +1517,20 @@ button {
     border-radius: 0.45rem !important;
   }
 
+  .drop-fretboard-wrap {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
   .drop-fretboard {
+    --drop-fretboard-label-width: 1.6rem;
     padding: 0.12rem !important;
     border-radius: 0.45rem !important;
+    row-gap: 0.05rem;
   }
 
   .drop-fretboard-string-row {
-    grid-template-columns: 1.6rem repeat(12, minmax(0, 1fr)) !important;
     min-height: 1rem !important;
   }
 
@@ -1500,21 +1538,20 @@ button {
     min-height: 1rem !important;
   }
 
-  .drop-fretboard .grid:first-child,
-  .drop-fretboard .grid:last-child {
+  .drop-fretboard-header-row {
     font-size: 0.48rem !important;
     line-height: 1 !important;
   }
 
-  .drop-fretboard .grid:first-child {
+  .drop-fretboard-header-row:first-child {
     height: 0.58rem !important;
   }
 
-  .drop-fretboard .grid:nth-child(2) {
+  .drop-fretboard-header-row:nth-child(2) {
     height: 0.48rem !important;
   }
 
-  .drop-fretboard .grid:nth-child(2) span {
+  .drop-fretboard-header-row:nth-child(2) span {
     width: 0.32rem !important;
     height: 0.32rem !important;
   }

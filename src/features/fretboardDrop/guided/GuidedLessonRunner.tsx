@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DOT_FRETS, DOUBLE_DOT_FRETS, getNoteAtFret, type Note } from "@/lib/fretboard";
 import type { DropStringIndex } from "../dropGameTypes";
+import { DROP_FRETBOARD_GRID_COLS, DROP_FRETBOARD_ROW_GRID } from "../dropFretboardClasses";
 import {
   ALL_DROP_STRING_INDEXES,
   DROP_MAX_FRET,
@@ -681,7 +682,7 @@ function GuidedFretboard({
   const frets = Array.from({ length: DROP_MAX_FRET - DROP_MIN_FRET + 1 }, (_, index) => index + DROP_MIN_FRET);
   const strings = Array.from({ length: 6 }, (_, index) => index as DropStringIndex);
   return (
-    <div className="drop-fretboard overflow-hidden rounded-lg border border-cyan-200/20 bg-[#2d1d12] p-2 shadow-[0_-18px_52px_rgba(0,0,0,0.35)_inset,0_0_34px_rgba(14,165,233,0.08)]">
+    <div className={`drop-fretboard ${DROP_FRETBOARD_GRID_COLS} gap-y-[0.15rem] overflow-hidden rounded-lg border border-cyan-200/20 bg-[#2d1d12] p-2 shadow-[0_-18px_52px_rgba(0,0,0,0.35)_inset,0_0_34px_rgba(14,165,233,0.08)]`}>
       <GuidedFretNumberRow frets={frets} />
       <GuidedPositionDotRow frets={frets} />
       {strings.map((stringIndex) => {
@@ -689,7 +690,7 @@ function GuidedFretboard({
           const isCorrectionString = correction?.target.stringIndex === stringIndex;
           const accent = getStringAccent(stringIndex);
           return (
-            <div key={stringIndex} className="drop-fretboard-string-row relative min-h-8 items-center overflow-visible sm:min-h-9">
+            <div key={stringIndex} className={`drop-fretboard-string-row ${DROP_FRETBOARD_ROW_GRID} relative min-h-8 items-center overflow-visible sm:min-h-9`}>
               {isActive ? (
                 <div
                   className="drop-fretboard-active-rail pointer-events-none absolute top-1/2 right-0 z-0 h-5 -translate-y-1/2 rounded-full border-y border-white/8"
@@ -921,7 +922,7 @@ function GuidedResultStat({ label, value }: { label: string; value: string | num
 
 function GuidedFretNumberRow({ frets }: { frets: number[] }) {
   return (
-    <div className="drop-fretboard-header-row text-center font-mono text-[9px] font-bold text-amber-100/62">
+    <div className={`drop-fretboard-header-row ${DROP_FRETBOARD_ROW_GRID} text-center font-mono text-[9px] font-bold text-amber-100/62`}>
       <div />
       {frets.map((fret) => (
         <div key={fret} className={fret === 0 ? "text-[8px] uppercase text-cyan-100/80" : ""}>
@@ -934,7 +935,7 @@ function GuidedFretNumberRow({ frets }: { frets: number[] }) {
 
 function GuidedPositionDotRow({ frets }: { frets: number[] }) {
   return (
-    <div className="drop-fretboard-header-row h-4 items-center">
+    <div className={`drop-fretboard-header-row ${DROP_FRETBOARD_ROW_GRID} h-4 items-center`}>
       <div />
       {frets.map((fret) => {
         const isDouble = DOUBLE_DOT_FRETS.includes(fret);
