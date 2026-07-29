@@ -61,4 +61,50 @@ describe("NoteHuntResults", () => {
     expect(onPlayAgain).toHaveBeenCalledOnce();
     expect(onReturnToSettings).toHaveBeenCalledOnce();
   });
+
+  it("shows every required Rhythm Challenge result category", () => {
+    render(
+      <NoteHuntResults
+        game={{
+          ...createInitialNoteHuntGameState(),
+          mode: "rhythm-challenge",
+          phase: "results",
+          notes: [],
+          score: 610,
+          misses: 2,
+          bestCombo: 3,
+          rhythmTiming: {
+            perfect: 2,
+            good: 1,
+            early: 1,
+            late: 1,
+          },
+        }}
+        onPlayAgain={vi.fn()}
+        onReturnToSettings={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Rhythm Challenge Results" }),
+    ).toBeInTheDocument();
+    for (const [label, value] of [
+      ["Perfect", "2"],
+      ["Good", "1"],
+      ["Early", "1"],
+      ["Late", "1"],
+      ["Misses", "2"],
+      ["Best combo", "3"],
+    ]) {
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent(
+        value,
+      );
+    }
+    expect(
+      screen.getByRole("button", { name: "Play Again" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Return to Settings" }),
+    ).toBeInTheDocument();
+  });
 });

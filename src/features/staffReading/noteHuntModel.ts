@@ -12,7 +12,12 @@ const NATURAL_PITCH_CLASSES: readonly PitchClass[] = [0, 2, 4, 5, 7, 9, 11];
 const ALL_PITCH_CLASSES: readonly PitchClass[] = [
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
 ];
-const MIXED_DURATIONS: readonly NoteDuration[] = ["quarter", "eighth", "half"];
+const MIXED_DURATIONS: readonly NoteDuration[] = [
+  "quarter",
+  "eighth",
+  "half",
+  "whole",
+];
 
 type PitchSpelling = {
   letter: "C" | "D" | "E" | "F" | "G" | "A" | "B";

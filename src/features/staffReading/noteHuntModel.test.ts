@@ -20,6 +20,9 @@ const BASE_SETTINGS: PracticeSettings = {
   duration: "quarter",
   practiceLength: 8,
   playBoundary: DEFAULT_PLAY_BOUNDARY,
+  bpm: 100,
+  metronomeEnabled: false,
+  timingFeedbackEnabled: true,
 };
 
 describe("Note Hunt note generation", () => {

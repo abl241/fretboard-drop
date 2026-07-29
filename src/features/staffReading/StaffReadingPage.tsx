@@ -13,20 +13,30 @@ import { TrebleStaff } from "./components/TrebleStaff";
 import {
   DEFAULT_PLAY_BOUNDARY,
   MODE_PRESENTATION,
+  RHYTHM_BPM_DEFAULT,
 } from "./config/staffReadingConfig";
 import {
-  createInitialNoteHuntGameState,
+  createInitialStaffReadingGameState,
   getActiveNote,
-  getNoteHuntAccuracy,
+  getStaffReadingAccuracy,
   getNoteHuntElapsedMs,
   getNoteHuntWave,
-  noteHuntGameReducer,
+  staffReadingGameReducer,
 } from "./noteHuntGame";
 import {
   generateNoteHuntSequence,
   getEligibleNoteHuntTargets,
 } from "./noteHuntModel";
 import { getPositionRange } from "./staffReadingSettings";
+import {
+  readStaffReadingPreferences,
+  writeStaffReadingPreferences,
+} from "./staffReadingPreferences";
+import {
+  prepareRhythmMetronome,
+  startRhythmMetronome,
+  stopRhythmMetronome,
+} from "./rhythmMetronome";
 import type {
   GuitarStringId,
   PracticeSettings as PracticeSettingsState,
@@ -34,20 +44,32 @@ import type {
 } from "./types";
 import "./staffReading.css";
 
-const INITIAL_SETTINGS: PracticeSettingsState = {
-  mode: "note-hunt",
-  positionPreset: "first",
-  customRange: { start: 0, end: 7 },
-  stringRule: "exact-string",
-  selectedStrings: ["low-e", "a", "d", "g", "b", "high-e"],
-  noteSelection: "natural",
-  selectedPitchClasses: [0, 2, 4, 5, 7, 9, 11],
-  selectedOctaves: [3],
-  accidentals: "none",
-  duration: "quarter",
-  practiceLength: 12,
-  playBoundary: { ...DEFAULT_PLAY_BOUNDARY },
-};
+function createInitialSettings(): PracticeSettingsState {
+  const preferences =
+    typeof window === "undefined"
+      ? {
+          bpm: RHYTHM_BPM_DEFAULT,
+          metronomeEnabled: false,
+          timingFeedbackEnabled: true,
+        }
+      : readStaffReadingPreferences();
+
+  return {
+    mode: "note-hunt",
+    positionPreset: "first",
+    customRange: { start: 0, end: 7 },
+    stringRule: "exact-string",
+    selectedStrings: ["low-e", "a", "d", "g", "b", "high-e"],
+    noteSelection: "natural",
+    selectedPitchClasses: [0, 2, 4, 5, 7, 9, 11],
+    selectedOctaves: [3],
+    accidentals: "none",
+    duration: "quarter",
+    practiceLength: 12,
+    playBoundary: { ...DEFAULT_PLAY_BOUNDARY },
+    ...preferences,
+  };
+}
 
 function formatHudTime(elapsedMs: number) {
   return `${Math.floor(elapsedMs / 1000)}s`;
@@ -55,11 +77,11 @@ function formatHudTime(elapsedMs: number) {
 
 export function StaffReadingPage({ onBack }: { onBack: () => void }) {
   const [settings, setSettings] =
-    useState<PracticeSettingsState>(INITIAL_SETTINGS);
+    useState<PracticeSettingsState>(createInitialSettings);
   const [game, dispatch] = useReducer(
-    noteHuntGameReducer,
+    staffReadingGameReducer,
     undefined,
-    createInitialNoteHuntGameState,
+    createInitialStaffReadingGameState,
   );
   const [clockNow, setClockNow] = useState(() => performance.now());
   const presentation = MODE_PRESENTATION[settings.mode];
@@ -76,8 +98,7 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
   const elapsedMs = getNoteHuntElapsedMs(game, clockNow);
   const isSetup = game.phase === "settings";
   const isLiveFlow =
-    settings.mode === "note-hunt" &&
-    (game.phase === "countdown" || game.phase === "playing");
+    game.phase === "countdown" || game.phase === "playing";
 
   useEffect(() => {
     if (game.phase !== "countdown") {
@@ -113,6 +134,32 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
   }, [game.lifecycle, game.phase, game.runId]);
 
   useEffect(() => {
+    if (
+      game.phase !== "playing" ||
+      game.lifecycle.status !== "active" ||
+      game.lifecycle.timing.kind !== "rhythm"
+    ) {
+      return;
+    }
+
+    const active = game.lifecycle;
+    const missAt = game.lifecycle.timing.missAt;
+    const delay = Math.max(
+      0,
+      missAt - performance.now(),
+    );
+    const timer = window.setTimeout(() => {
+      dispatch({
+        type: "MISS_ACTIVE_NOTE",
+        runId: game.runId,
+        noteId: active.noteId,
+        now: performance.now(),
+      });
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [game.lifecycle, game.phase, game.runId]);
+
+  useEffect(() => {
     if (game.phase !== "playing") {
       return;
     }
@@ -124,6 +171,30 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
     return () => window.clearInterval(timer);
   }, [game.phase]);
 
+  useEffect(() => {
+    if (
+      game.phase !== "playing" ||
+      game.mode !== "rhythm-challenge" ||
+      !settings.metronomeEnabled
+    ) {
+      stopRhythmMetronome();
+      return;
+    }
+
+    startRhythmMetronome(
+      game.bpm,
+      game.runStartedAt ?? performance.now(),
+    );
+    return stopRhythmMetronome;
+  }, [
+    game.bpm,
+    game.mode,
+    game.phase,
+    game.runId,
+    game.runStartedAt,
+    settings.metronomeEnabled,
+  ]);
+
   function selectMode(mode: StaffReadingMode) {
     if (!isSetup) {
       return;
@@ -131,12 +202,32 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
     setSettings((current) => ({ ...current, mode }));
   }
 
+  function updateSettings(nextSettings: PracticeSettingsState) {
+    setSettings(nextSettings);
+    writeStaffReadingPreferences({
+      bpm: nextSettings.bpm,
+      metronomeEnabled: nextSettings.metronomeEnabled,
+      timingFeedbackEnabled: nextSettings.timingFeedbackEnabled,
+    });
+  }
+
   const startPractice = useCallback(() => {
     const notes = generateNoteHuntSequence(settings, positionRange);
     if (notes.length === 0) {
       return;
     }
-    dispatch({ type: "START", notes });
+    if (
+      settings.mode === "rhythm-challenge" &&
+      settings.metronomeEnabled
+    ) {
+      void prepareRhythmMetronome();
+    }
+    dispatch({
+      type: "START",
+      notes,
+      mode: settings.mode,
+      bpm: settings.bpm,
+    });
   }, [positionRange, settings]);
 
   const missActiveNote = useCallback(
@@ -170,9 +261,7 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
 
   const phaseLabel =
     game.phase === "settings"
-      ? settings.mode === "rhythm-challenge"
-        ? "Setup preview"
-        : "Ready to practice"
+      ? "Ready to practice"
       : game.phase === "countdown"
         ? "Starting"
         : game.phase === "playing"
@@ -184,6 +273,16 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
         ? `Wave ${wave.currentWave - 1} complete. Wave ${wave.currentWave} incoming…`
         : "Next note incoming…"
       : null;
+  const visibleFeedbackMessage =
+    game.feedback &&
+    settings.mode === "rhythm-challenge" &&
+    !settings.timingFeedbackEnabled
+      ? game.feedback.tone === "try-again" ||
+        game.feedback.tone === "miss" ||
+        game.feedback.tone === "too-early"
+        ? "Not scored"
+        : "Note scored"
+      : game.feedback?.message;
 
   return (
     <div
@@ -254,7 +353,7 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
                 {isLiveFlow
                   ? `Note ${Math.min(game.activeIndex + 1, game.notes.length)} of ${game.notes.length}`
                   : settings.mode === "rhythm-challenge"
-                    ? "Preview only"
+                    ? `${eligibleTargets.length} playable rhythm targets`
                     : `${eligibleTargets.length} playable targets`}
               </p>
             </section>
@@ -262,7 +361,7 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
             {isLiveFlow ? (
               <section
                 className="staff-reading-hud"
-                aria-label="Note Hunt progress"
+                aria-label={`${presentation.label} progress`}
               >
                 <div>
                   <span>Score</span>
@@ -270,7 +369,7 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
                 </div>
                 <div>
                   <span>Accuracy</span>
-                  <strong>{getNoteHuntAccuracy(game).toFixed(0)}%</strong>
+                  <strong>{getStaffReadingAccuracy(game).toFixed(0)}%</strong>
                 </div>
                 <div>
                   <span>Combo</span>
@@ -294,10 +393,15 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
                 <TrebleStaff
                   mode={settings.mode}
                   playBoundary={settings.playBoundary}
+                  bpm={settings.bpm}
+                  metronomeEnabled={settings.metronomeEnabled}
                   gameplay={
                     isLiveFlow
                       ? {
                           activeNote,
+                          notes: game.notes,
+                          rhythmTimeline: game.rhythmTimeline,
+                          activeIndex: game.activeIndex,
                           onMiss: missActiveNote,
                         }
                       : undefined
@@ -325,7 +429,11 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
                   aria-live="assertive"
                 >
                   <span>Get ready</span>
-                  <strong>{game.countdownValue}</strong>
+                  <strong>
+                    {game.countdownValue === 0
+                      ? "Play"
+                      : game.countdownValue}
+                  </strong>
                 </div>
               ) : null}
             </div>
@@ -341,13 +449,16 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
                 aria-live="polite"
               >
                 {pauseMessage
-                  ? `${game.feedback?.message ?? ""} ${pauseMessage}`.trim()
-                  : game.feedback?.message ??
-                  (activeNote
-                    ? settings.stringRule === "exact-string"
-                      ? "Read the staff, then play the note on the highlighted target string."
-                      : "Read the staff, then play the pitch on any highlighted string."
-                    : "Preparing the run…")}
+                  ? `${visibleFeedbackMessage ?? ""} ${pauseMessage}`.trim()
+                  : visibleFeedbackMessage
+                    ? visibleFeedbackMessage
+                    : activeNote
+                    ? settings.mode === "rhythm-challenge"
+                      ? "Play the correct pitch as it reaches the Hit Zone."
+                      : settings.stringRule === "exact-string"
+                        ? "Read the staff, then play the note on the highlighted target string."
+                        : "Read the staff, then play the pitch on any highlighted string."
+                    : "Preparing the run…"}
               </div>
             ) : null}
 
@@ -355,41 +466,53 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
               <>
                 <PracticeSettings
                   settings={settings}
-                  onChange={setSettings}
+                  onChange={updateSettings}
                 />
 
-                {settings.mode === "note-hunt" ? (
-                  <section className="staff-reading-start-panel">
-                    <div>
-                      <p className="staff-reading-eyebrow">Ready</p>
-                      <h2>Start a {settings.practiceLength}-note hunt</h2>
-                      <p>
-                        Notes arrive in waves of four. Timing is not graded—play
-                        each pitch anywhere before the Capture Line.
+                <section className="staff-reading-start-panel">
+                  <div>
+                    <p className="staff-reading-eyebrow">Ready</p>
+                    <h2>
+                      Start a {settings.practiceLength}-note{" "}
+                      {settings.mode === "note-hunt"
+                        ? "hunt"
+                        : "rhythm challenge"}
+                    </h2>
+                    <p>
+                      {settings.mode === "note-hunt" ? (
+                        <>
+                          Notes arrive in waves of four. Timing is not
+                          graded—play each pitch anywhere before the Capture
+                          Line.
+                        </>
+                      ) : (
+                        <>
+                          Written duration sets each note’s travel time. Play the
+                          right pitch when it reaches the Hit Zone at{" "}
+                          {settings.bpm} BPM.
+                        </>
+                      )}
+                    </p>
+                    {eligibleTargets.length === 0 ? (
+                      <p className="staff-reading-start-error" role="alert">
+                        No playable notes match the current strings, position,
+                        octaves, note choices, and accidentals.
                       </p>
-                      {eligibleTargets.length === 0 ? (
-                        <p className="staff-reading-start-error" role="alert">
-                          No playable notes match the current strings, position,
-                          octaves, note choices, and accidentals.
-                        </p>
-                      ) : null}
-                    </div>
-                    <button
-                      type="button"
-                      className="staff-reading-primary-action"
-                      disabled={eligibleTargets.length === 0}
-                      onClick={startPractice}
-                    >
-                      <Play aria-hidden="true" />
-                      Start Practice
-                    </button>
-                  </section>
-                ) : (
-                  <p className="staff-reading-preview-only-notice">
-                    Rhythm Challenge is preview-only in this phase. No rhythm
-                    grading or timed input is active.
-                  </p>
-                )}
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    className="staff-reading-primary-action"
+                    disabled={eligibleTargets.length === 0}
+                    onClick={startPractice}
+                  >
+                    <Play aria-hidden="true" />
+                    Start{" "}
+                    {settings.mode === "note-hunt"
+                      ? "Practice"
+                      : "Rhythm Challenge"}
+                  </button>
+                </section>
               </>
             ) : null}
           </>

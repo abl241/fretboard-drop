@@ -5,6 +5,8 @@ import {
   PLAY_BOUNDARY_LIMITS,
   POSITION_PRESETS,
   PRACTICE_LENGTH_OPTIONS,
+  RHYTHM_BPM_MAX,
+  RHYTHM_BPM_MIN,
   SUPPORTED_FRET_RANGE,
 } from "../config/staffReadingConfig";
 import { getPitchClassLabel } from "../noteHuntModel";
@@ -330,11 +332,12 @@ export function PracticeSettings({
             Duration
             {settings.mode === "note-hunt" ? <small>Notation value</small> : null}
           </legend>
-          <div className="staff-reading-four-choices">
+          <div className="staff-reading-five-choices">
             {([
               ["quarter", "Quarter"],
               ["eighth", "Eighth"],
               ["half", "Half"],
+              ["whole", "Whole"],
               ["mixed", "Mixed"],
             ] as const).map(([value, label]) => (
               <ChoiceButton
@@ -347,6 +350,54 @@ export function PracticeSettings({
             ))}
           </div>
         </fieldset>
+
+        {settings.mode === "rhythm-challenge" ? (
+          <fieldset className="staff-reading-setting-card staff-reading-rhythm-settings">
+            <legend>Rhythm</legend>
+            <div className="staff-reading-tempo-slider">
+              <span>
+                Tempo
+                <output>{settings.bpm} BPM</output>
+              </span>
+              <input
+                id="staff-reading-tempo"
+                aria-label="Tempo"
+                type="range"
+                min={RHYTHM_BPM_MIN}
+                max={RHYTHM_BPM_MAX}
+                step="1"
+                value={settings.bpm}
+                onChange={(event) =>
+                  update({ bpm: event.currentTarget.valueAsNumber })
+                }
+              />
+            </div>
+            <div className="staff-reading-rhythm-toggles">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={settings.metronomeEnabled}
+                  onChange={(event) =>
+                    update({ metronomeEnabled: event.currentTarget.checked })
+                  }
+                />
+                Metronome
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={settings.timingFeedbackEnabled}
+                  onChange={(event) =>
+                    update({
+                      timingFeedbackEnabled: event.currentTarget.checked,
+                    })
+                  }
+                />
+                Timing feedback
+              </label>
+            </div>
+          </fieldset>
+        ) : null}
 
         <fieldset className="staff-reading-setting-card">
           <legend>Practice Length</legend>
@@ -429,7 +480,7 @@ export function PracticeSettings({
       <p className="staff-reading-settings-footnote">
         {settings.mode === "note-hunt"
           ? "These settings define every note in the next Note Hunt run."
-          : "Rhythm Challenge remains a setup preview; timing gameplay is not active."}
+          : "Tempo and written duration set each note’s travel time to the Hit Zone."}
       </p>
     </section>
   );

@@ -32,9 +32,26 @@ export type NoteSelection = "natural" | "all" | "custom";
 
 export type AccidentalSelection = "none" | "sharps" | "flats" | "both";
 
-export type DurationSelection = "quarter" | "eighth" | "half" | "mixed";
+export type DurationSelection =
+  | "quarter"
+  | "eighth"
+  | "half"
+  | "whole"
+  | "mixed";
 
 export type NoteDuration = Exclude<DurationSelection, "mixed">;
+
+export type RhythmTimingJudgement =
+  | "perfect"
+  | "good"
+  | "early"
+  | "late"
+  | "miss"
+  | "wrong-note";
+
+export type RhythmInputJudgement =
+  | RhythmTimingJudgement
+  | "too-early";
 
 export type PitchClass =
   | 0
@@ -65,4 +82,7 @@ export type PracticeSettings = {
   duration: DurationSelection;
   practiceLength: PracticeLength;
   playBoundary: PlayBoundarySettings;
+  bpm: number;
+  metronomeEnabled: boolean;
+  timingFeedbackEnabled: boolean;
 };

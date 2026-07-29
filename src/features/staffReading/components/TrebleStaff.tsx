@@ -1,11 +1,20 @@
-import type { CSSProperties } from "react";
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+} from "react";
 import { DEMO_NOTES, type DemoStaffNote } from "../config/demoNotes";
 import {
   MODE_PRESENTATION,
   NOTE_HUNT_START_NORMALIZED_X,
+  RHYTHM_ENTRY_NORMALIZED_X,
 } from "../config/staffReadingConfig";
-import { getNoteTravelDurationMs } from "../noteHuntGame";
+import {
+  getNoteTravelDurationMs,
+  type RhythmTimelineEntry,
+} from "../noteHuntGame";
 import type { NoteHuntNote } from "../noteHuntModel";
+import { getVisibleRhythmNotes } from "../rhythmVisualProjection";
 import type {
   NoteDuration,
   PlayBoundarySettings,
@@ -86,7 +95,7 @@ function StaffNoteGlyph({
       ) : null}
       <ellipse
         className={
-          note.duration === "half"
+          note.duration === "half" || note.duration === "whole"
             ? "staff-reading-notehead staff-reading-notehead--open"
             : "staff-reading-notehead"
         }
@@ -96,13 +105,15 @@ function StaffNoteGlyph({
         ry="7"
         transform={`rotate(-18 ${x} ${y})`}
       />
-      <line
-        className="staff-reading-stem"
-        x1={stemX}
-        x2={stemX}
-        y1={y}
-        y2={stemEndY}
-      />
+      {note.duration !== "whole" ? (
+        <line
+          className="staff-reading-stem"
+          x1={stemX}
+          x2={stemX}
+          y1={y}
+          y2={stemEndY}
+        />
+      ) : null}
       {note.duration === "eighth" && !note.beamGroup ? (
         <path
           className="staff-reading-flag"
@@ -147,7 +158,7 @@ function BeamGroups({ notes }: { notes: readonly DemoStaffNote[] }) {
   });
 }
 
-function AnimatedNote({
+function AnimatedNoteHuntNote({
   note,
   boundaryX,
   boundaryNormalizedX,
@@ -179,27 +190,90 @@ function AnimatedNote({
   );
 }
 
+function RhythmLookaheadNotes({
+  notes,
+  timeline,
+  firstUnresolvedIndex,
+  activeNoteId,
+  hitZoneNormalizedX,
+}: {
+  notes: readonly NoteHuntNote[];
+  timeline: readonly RhythmTimelineEntry[];
+  firstUnresolvedIndex: number;
+  activeNoteId: string | null;
+  hitZoneNormalizedX: number;
+}) {
+  const [currentTime, setCurrentTime] = useState(() => performance.now());
+
+  useEffect(() => {
+    let frameId = 0;
+
+    const updateVisualClock = (frameTime: number) => {
+      setCurrentTime(frameTime);
+      frameId = window.requestAnimationFrame(updateVisualClock);
+    };
+
+    setCurrentTime(performance.now());
+    frameId = window.requestAnimationFrame(updateVisualClock);
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
+
+  const visibleNotes = getVisibleRhythmNotes({
+    notes,
+    timeline,
+    firstUnresolvedIndex,
+    activeNoteId,
+    currentTime,
+    hitZoneNormalizedX,
+  });
+
+  return visibleNotes.map((visualNote) => (
+    <g
+      key={visualNote.note.id}
+      className={`staff-reading-rhythm-visual-note ${
+        visualNote.isActive ? "is-active" : "is-upcoming"
+      }`}
+      data-note-id={visualNote.note.id}
+      data-visual-role={visualNote.isActive ? "active" : "upcoming"}
+    >
+      <StaffNoteGlyph
+        note={visualNote.note}
+        x={STAFF_LEFT + visualNote.normalizedX * STAFF_WIDTH}
+      />
+    </g>
+  ));
+}
+
 type TrebleStaffProps = {
   mode: StaffReadingMode;
   playBoundary: PlayBoundarySettings;
   gameplay?: {
     activeNote: NoteHuntNote | null;
+    notes: readonly NoteHuntNote[];
+    rhythmTimeline: readonly RhythmTimelineEntry[];
+    activeIndex: number;
     onMiss: (noteId: string) => void;
   };
+  bpm?: number;
+  metronomeEnabled?: boolean;
 };
 
 export function TrebleStaff({
   mode,
   playBoundary,
   gameplay,
+  bpm = 100,
+  metronomeEnabled = false,
 }: TrebleStaffProps) {
   const notes = DEMO_NOTES[mode];
   const presentation = MODE_PRESENTATION[mode];
   const boundaryX = STAFF_LEFT + playBoundary.normalizedX * STAFF_WIDTH;
+  const rhythmEntryX =
+    STAFF_LEFT + RHYTHM_ENTRY_NORMALIZED_X * STAFF_WIDTH;
   const isRhythm = mode === "rhythm-challenge";
-  const isLiveNoteHunt = gameplay !== undefined;
-  const scoreHeight = isLiveNoteHunt ? 360 : 244;
-  const boundaryBottomY = isLiveNoteHunt ? 332 : 211;
+  const isLive = gameplay !== undefined;
+  const scoreHeight = isLive ? 360 : 244;
+  const boundaryBottomY = isLive ? 332 : 211;
   const beatLabels = ["1", "&", "2", "&", "3", "&", "4", "&"];
 
   return (
@@ -210,15 +284,17 @@ export function TrebleStaff({
       <div className="staff-reading-panel-heading">
         <div>
           <p className="staff-reading-eyebrow">
-            {isLiveNoteHunt ? "Live Note Hunt" : "Notation preview"}
+            {isLive ? `Live ${presentation.label}` : "Notation preview"}
           </p>
           <h2 id="notation-preview-title">Treble Staff</h2>
         </div>
         {isRhythm ? (
-          <div className="staff-reading-tempo" aria-label="Tempo preview">
+          <div className="staff-reading-tempo" aria-label="Rhythm tempo">
             <span aria-hidden="true">♩</span>
-            <strong>100</strong>
-            <small>BPM · 4/4</small>
+            <strong>{bpm}</strong>
+            <small>
+              BPM · 4/4{metronomeEnabled ? " · click on" : ""}
+            </small>
           </div>
         ) : (
           <p className="staff-reading-timing-free">
@@ -231,15 +307,15 @@ export function TrebleStaff({
 
       <div
         className={`staff-reading-score${
-          isLiveNoteHunt ? " is-live" : ""
+          isLive ? " is-live" : ""
         }`}
       >
         <svg
           viewBox={`0 0 1000 ${scoreHeight}`}
           role="img"
           aria-label={
-            isLiveNoteHunt
-              ? "Live Note Hunt treble staff"
+            isLive
+              ? `Live ${presentation.label} treble staff`
               : `${presentation.label} static treble staff demonstration`
           }
           preserveAspectRatio="xMidYMid meet"
@@ -254,28 +330,43 @@ export function TrebleStaff({
           />
 
           {isRhythm
-            ? beatLabels.map((label, index) => {
-                const x =
-                  STAFF_LEFT + (index / beatLabels.length) * STAFF_WIDTH;
-                return (
-                  <g key={`${label}-${index}`}>
-                    <line
-                      className="staff-reading-beat-line"
-                      x1={x}
-                      x2={x}
-                      y1="28"
-                      y2="211"
-                    />
-                    <text
-                      className="staff-reading-beat-label"
-                      x={x + STAFF_WIDTH / 16}
-                      y="230"
-                    >
-                      {label}
-                    </text>
-                  </g>
-                );
-              })
+            ? (
+                <>
+                  {beatLabels.map((label, index) => {
+                    const x =
+                      rhythmEntryX +
+                      ((index + 1) / (beatLabels.length + 1)) *
+                        (boundaryX - rhythmEntryX);
+                    return (
+                      <g key={`${label}-${index}`}>
+                        <line
+                          className={`staff-reading-beat-line${
+                            index % 2 === 0 ? " is-major" : " is-subdivision"
+                          }${index === 0 ? " is-measure" : ""}`}
+                          x1={x}
+                          x2={x}
+                          y1="28"
+                          y2="211"
+                        />
+                        <text
+                          className="staff-reading-beat-label"
+                          x={x}
+                          y="230"
+                        >
+                          {label}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  <line
+                    className="staff-reading-beat-line is-measure"
+                    x1={boundaryX}
+                    x2={boundaryX}
+                    y1="28"
+                    y2="211"
+                  />
+                </>
+              )
             : null}
 
           {Array.from({ length: 5 }, (_, index) => (
@@ -293,18 +384,27 @@ export function TrebleStaff({
             𝄞
           </text>
 
-          {!isLiveNoteHunt
+          {!isLive
             ? notes.map((note) => (
                 <StaffNoteGlyph key={note.id} note={note} x={getNoteX(note)} />
               ))
             : null}
-          {!isLiveNoteHunt ? <BeamGroups notes={notes} /> : null}
-          {gameplay?.activeNote ? (
-            <AnimatedNote
+          {!isLive ? <BeamGroups notes={notes} /> : null}
+          {gameplay?.activeNote && !isRhythm ? (
+            <AnimatedNoteHuntNote
               note={gameplay.activeNote}
               boundaryX={boundaryX}
               boundaryNormalizedX={playBoundary.normalizedX}
               onMiss={gameplay.onMiss}
+            />
+          ) : null}
+          {isRhythm && gameplay && gameplay.rhythmTimeline.length > 0 ? (
+            <RhythmLookaheadNotes
+              notes={gameplay.notes}
+              timeline={gameplay.rhythmTimeline}
+              firstUnresolvedIndex={gameplay.activeIndex}
+              activeNoteId={gameplay.activeNote?.id ?? null}
+              hitZoneNormalizedX={playBoundary.normalizedX}
             />
           ) : null}
 

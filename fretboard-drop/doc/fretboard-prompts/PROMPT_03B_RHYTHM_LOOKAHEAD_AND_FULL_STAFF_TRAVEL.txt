@@ -1,0 +1,304 @@
+PROMPT_03B_RHYTHM_LOOKAHEAD_AND_FULL_STAFF_TRAVEL.txt
+
+Recommended Codex Settings
+- Model: Terra
+- Effort: High
+- Speed: Deliberate
+
+CODEX RUN INSTRUCTIONS
+
+Read and execute:
+
+prompts/PROMPT_03B_RHYTHM_LOOKAHEAD_AND_FULL_STAFF_TRAVEL.txt
+
+Use the current repository implementation as the source of truth.
+
+Prompt 03A has already established an immutable musical timeline. Preserve that architecture. Do not undo the fixed run clock, absolute scheduled onsets, bounded Too Early behavior, metronome synchronization, or deterministic cleanup.
+
+End the final response with exactly:
+
+TASK COMPLETE
+
+only when all requested changes and validation are finished. Otherwise end with:
+
+TASK INCOMPLETE
+
+and state the exact blocker or remaining work.
+
+BACKGROUND
+
+The Prompt 03A timing repair works, but the live Rhythm Challenge presentation is not yet communicating rhythm visually.
+
+Observed problem:
+- Only one note is rendered at a time.
+- The visible note often appears very close to the Hit Zone.
+- The player cannot see the upcoming rhythm pattern.
+- Quarter and eighth notes can appear to materialize beside the Hit Zone rather than travel across the staff.
+- The experience feels reactive instead of like reading a moving musical phrase.
+
+The screenshot shows the active note essentially beside the Hit Zone with no visible upcoming notes.
+
+ROOT CAUSES TO VERIFY
+
+The current implementation appears to have two related causes:
+
+1. The renderer receives only one activeNote from the shared gameplay lifecycle, even though Rhythm Challenge already has a complete immutable rhythmTimeline.
+
+2. getRhythmStartNormalizedX appears to vary starting position by note duration. Shorter notes therefore start nearer the Hit Zone. This couples duration to travel distance and makes short notes barely travel.
+
+Confirm the actual current code before editing. Solve the root problem rather than adding a cosmetic offset.
+
+GOAL
+
+Make Rhythm Challenge visually read like a continuous musical conveyor:
+
+- Notes enter from the left side of the usable staff.
+- Notes travel smoothly toward the Hit Zone.
+- The active note plus upcoming notes are visible when their scheduled visual windows overlap.
+- The spacing between notes communicates the rhythm.
+- The Hit Zone remains the fixed moment of performance.
+- Scoring continues to use the immutable Prompt 03A timeline.
+
+The player should be able to anticipate what is coming instead of seeing one note appear next to the line.
+
+REQUIRED BEHAVIOR
+
+1. Render a Rhythm Lookahead Queue
+
+For Rhythm Challenge only, render every note whose visual interval currently overlaps the visible staff window.
+
+At minimum, this should commonly show:
+- the current scoring note
+- one or two upcoming notes
+
+Do not hard-code exactly two notes if the timeline naturally requires a different number. Derive visibility from each note's absolute timeline timestamps.
+
+A note should become visible at its visualStartsAt timestamp and remain visible through its scheduled onset and late/miss window as appropriate.
+
+Use the existing immutable rhythmTimeline. Do not create a second schedule.
+
+2. Keep One Scoring Target
+
+Only the current unresolved note may accept scoring input.
+
+Upcoming notes are visual previews only.
+
+Do not allow the lookahead notes to:
+- receive hits early as separate targets
+- alter activeIndex
+- alter combo
+- alter scoring
+- independently dispatch misses
+
+The shared reducer remains authoritative for gameplay resolution.
+
+3. Use One Consistent Entry Point
+
+All Rhythm Challenge notes should enter from the same left-side staff position, after the clef and before the first beat marker.
+
+Do not place short-duration notes closer to the Hit Zone.
+
+Remove or stop using duration-based start-position logic for Rhythm Challenge.
+
+The note duration should affect:
+- the scheduled beat spacing to the next note
+- the written note glyph
+- the timeline
+
+It should not determine how close to the Hit Zone the note first appears.
+
+4. Move Left to Right Toward the Hit Zone
+
+For Rhythm Challenge, notes should visibly travel from the left side of the staff toward the fixed Hit Zone.
+
+The direction should match the user's mental model:
+- upcoming material begins on the left
+- time advances toward the Hit Zone
+- the note reaches the Hit Zone at scheduledOnset
+
+Do not move notes from the right edge toward the line for this mode.
+
+Preserve Note Hunt's existing movement and behavior unchanged.
+
+5. Give Adequate Preview Time
+
+Use a fixed Rhythm Challenge visual lead time that gives useful anticipation.
+
+Start with approximately four beats of visual travel, unless the existing plan or geometry supports a clearly better value.
+
+At 100 BPM, the user should have roughly 2.4 seconds to see a note travel from the entry point to the Hit Zone.
+
+The first note should not appear late because its visualStartsAt predates the end of the 3, 2, 1, Play countdown. Align runStartedAt, first scheduled onset, and visual lead time so the first note begins at or immediately after Play and travels the full lane.
+
+Do not simply apply a negative animation delay that causes the first note to spawn halfway across the staff.
+
+6. Preserve Rhythmic Spacing
+
+Upcoming note positions must be calculated from their absolute scheduled onsets relative to the same run clock.
+
+Examples:
+- Eighth notes should appear closer together.
+- Quarter notes should have one-beat spacing.
+- Half notes should create wider spacing before the following onset.
+- Whole notes should create four-beat spacing before the following onset.
+
+Player timing must never change that spacing.
+
+7. Avoid Notes Piling Up or Disappearing
+
+Use timeline-based interpolation rather than one animation restarted per active note where practical.
+
+At any render time, a visible note's horizontal position should be derived from:
+- visualStartsAt
+- scheduledOnset
+- current run time
+- fixed entry X
+- fixed Hit Zone X
+
+Conceptually:
+
+progress =
+(currentTime - visualStartsAt) /
+(scheduledOnset - visualStartsAt)
+
+x =
+entryX + progress * (hitZoneX - entryX)
+
+Clamp or intentionally handle the late interval after scheduledOnset.
+
+A note should reach the center of the Hit Zone exactly at scheduledOnset.
+
+Use the smallest clear implementation. A requestAnimationFrame-driven visual clock or an equivalent deterministic CSS approach is acceptable, but avoid independent drifting timers for each note.
+
+8. Distinguish Current and Upcoming Notes Subtly
+
+Keep notation readable.
+
+The current scoring note may be fully opaque.
+
+Upcoming notes may be slightly muted, but must remain clearly visible.
+
+Do not add labels, glowing decorations, large cards, or visual clutter.
+
+The rhythm pattern itself is the signal.
+
+9. Preserve the Existing Hit Zone
+
+Keep one fixed Hit Zone.
+
+Do not add multiple capture lines.
+
+The notehead should align with the center of the Hit Zone at its scheduled onset.
+
+Review the current notehead/stem positioning so the onset is visually judged by the notehead, not the stem or bounding box.
+
+10. Preserve Prompt 03A Timing Guarantees
+
+Do not regress any of the following:
+- one immutable runStartedAt reference
+- absolute scheduled onsets
+- outcome-independent future timing
+- bounded Too Early window
+- late and miss handling
+- metronome anchored to the same run clock
+- replay and unmount cleanup
+- shared reducer
+- unchanged Note Hunt behavior
+
+IMPLEMENTATION GUIDANCE
+
+Prefer a small separation between:
+- gameplay state: current unresolved scoring note
+- visual projection: all timeline notes currently visible
+
+The visual projection can be a pure selector/helper derived from:
+- notes
+- rhythmTimeline
+- activeIndex
+- currentTime
+- Hit Zone position
+
+Do not put every upcoming visual note into reducer lifecycle state.
+
+Do not create another gameplay engine.
+
+Likely files to inspect include:
+- src/features/staffReading/components/TrebleStaff.tsx
+- src/features/staffReading/StaffReadingPage.tsx
+- src/features/staffReading/noteHuntGame.ts
+- src/features/staffReading/config/staffReadingConfig.ts
+- src/features/staffReading/staffReading.css
+- related Staff Reading tests
+
+Edit only files required for this focused repair.
+
+TESTS
+
+Add deterministic tests for the underlying visual projection and timing math.
+
+At minimum prove:
+
+1. A quarter note, eighth note, half note, and whole note all use the same visual entry X.
+
+2. Each note reaches the Hit Zone at its own scheduledOnset.
+
+3. At a representative time, the visual selector can return the active note plus one or more upcoming notes.
+
+4. Eighth-note onsets are spatially closer together than quarter-note onsets at the same instant.
+
+5. A late hit, miss, or early hit does not alter positions or scheduled onsets of upcoming notes.
+
+6. Upcoming notes cannot resolve scoring or dispatch their own miss actions.
+
+7. The first note begins its full visual travel at or immediately after Play rather than appearing midway across the staff.
+
+8. Note Hunt retains its existing start position, direction, and single-active-note behavior.
+
+MANUAL ACCEPTANCE CRITERIA
+
+After the countdown reaches Play:
+
+- The first note should be visible near the left side of the staff.
+- It should travel across the staff toward the Hit Zone.
+- The user should normally see approximately one or two upcoming notes behind it when the rhythm spacing allows.
+- Short notes must not spawn beside the Hit Zone.
+- Note spacing should visibly communicate eighth, quarter, half, and whole-note timing.
+- The notehead should cross the center of the Hit Zone exactly on the metronome-aligned onset.
+- Missing or hitting a note early or late must not make later notes jump, pause, or change spacing.
+
+VALIDATION
+
+Run:
+- typecheck
+- focused Staff Reading tests
+- full repository test suite
+- production build
+
+Do not use browser automation, Playwright, screenshot testing, or unrelated live-preview tooling. The user will manually inspect the visual result.
+
+DO NOT
+
+- Redesign the overall Staff Reading page.
+- Add a piano roll.
+- Add multiple staffs.
+- Add backend, authentication, or persistence changes.
+- Rewrite the shared reducer.
+- Change scoring values.
+- Change Note Hunt behavior.
+- Reintroduce player-dependent timing.
+- Hard-code note positions for a particular screenshot.
+- Add broad abstractions or a second timing engine.
+
+ENGINEERING PRINCIPLES
+
+Krug:
+The next note and the direction of travel should be immediately obvious.
+
+Tufte:
+Show the rhythm itself, not decorative explanation.
+
+Jobs:
+The motion should feel simple, musical, and intentional.
+
+Pike and Thompson:
+Use one timeline, one projection, and the smallest clear mechanism. Do not overcomplicate.
