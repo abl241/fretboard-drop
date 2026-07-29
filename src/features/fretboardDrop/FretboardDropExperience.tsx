@@ -3,6 +3,7 @@ import { FretboardDropGame } from "./FretboardDropGame";
 import { ExperienceHeader } from "./ExperienceHeader";
 import { LearningModesHome } from "./LearningModesHome";
 import { NameTheNoteGame } from "./nameTheNote/NameTheNoteGame";
+import { StaffReadingPage } from "../staffReading/StaffReadingPage";
 import {
   GuidedLearningPath,
   readGuidedPreferredMode,
@@ -12,7 +13,7 @@ import {
 
 export const IS_GUIDED_LEARNING_AVAILABLE = true;
 
-export type ExperienceScreen = "home" | GuidedPreferredMode;
+export type ExperienceScreen = "home" | GuidedPreferredMode | "staff-reading";
 
 export function getInitialExperienceMode(
   storedMode: GuidedPreferredMode | null,
@@ -50,8 +51,13 @@ export function FretboardDropExperience() {
         onChooseGuided={() => chooseMode("guided")}
         onChooseFreePlay={() => chooseMode("free-play")}
         onChooseNameTheNote={() => chooseMode("name-the-note")}
+        onChooseStaffReading={() => setScreen("staff-reading")}
       />
     );
+  }
+
+  if (screen === "staff-reading") {
+    return <StaffReadingPage onBack={goHome} />;
   }
 
   if (!IS_GUIDED_LEARNING_AVAILABLE) {

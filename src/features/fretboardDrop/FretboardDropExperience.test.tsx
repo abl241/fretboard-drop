@@ -32,9 +32,26 @@ describe("FretboardDropExperience", () => {
     expect(screen.getByRole("heading", { name: "Guided Learning" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Fretboard Drop" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Name the Note" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Staff Reading" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start Learning" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Set Up a Run" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Play Name the Note" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Staff Reading" })).toBeInTheDocument();
+  });
+
+  it("opens the Staff Reading foundation and returns to mode selection", () => {
+    render(<FretboardDropExperience />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Staff Reading" }));
+
+    expect(screen.getByRole("heading", { name: "Staff Reading" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Treble Staff" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Guitar Fretboard" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Practice Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start Run" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to mode selection" }));
+    expect(screen.getByRole("heading", { name: "Choose a mode" })).toBeInTheDocument();
   });
 
   it("returns to the home page from a mode", () => {

@@ -497,6 +497,7 @@ describe("FretboardDropGame", () => {
   });
 
   it("spawns the next horizontal pick from the left after the active pick is resolved", () => {
+    vi.spyOn(performance, "now").mockReturnValue(1_000);
     let nextAnimationFrame: FrameRequestCallback | null = null;
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
       nextAnimationFrame = callback;
@@ -509,7 +510,7 @@ describe("FretboardDropGame", () => {
     selectPracticeTempo();
     fireEvent.click(screen.getByRole("button", { name: "Start Run" }));
 
-    const startPosition = getHorizontalDeadlinePickRightPercent(0).toFixed(2);
+    const startPosition = getHorizontalDeadlinePickContactPercent(0).toFixed(2);
 
     act(() => {
       nextAnimationFrame?.(performance.now() + 3_000);

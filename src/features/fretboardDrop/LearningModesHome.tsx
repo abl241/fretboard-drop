@@ -54,11 +54,13 @@ export function LearningModesHome({
   onChooseGuided,
   onChooseFreePlay,
   onChooseNameTheNote,
+  onChooseStaffReading,
 }: {
   lastPlayedMode?: GuidedPreferredMode | null;
   onChooseGuided: () => void;
   onChooseFreePlay: () => void;
   onChooseNameTheNote: () => void;
+  onChooseStaffReading: () => void;
 }) {
   return (
     <div className="home-shell min-h-[calc(100vh-1px)] bg-[#080a0f] px-4 py-6 text-slate-50">
@@ -93,6 +95,12 @@ export function LearningModesHome({
             actionLabel="Play Name the Note"
             isLastPlayed={lastPlayedMode === "name-the-note"}
             onSelect={onChooseNameTheNote}
+          />
+          <LearningModeCard
+            title="Staff Reading"
+            description="Read treble-clef notes and map them to a focused position on the guitar."
+            actionLabel="Open Staff Reading"
+            onSelect={onChooseStaffReading}
           />
         </div>
       </main>

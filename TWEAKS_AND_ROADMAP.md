@@ -114,6 +114,30 @@ As of the current checkpoint, Fretboard Drop has:
 
 # Immediate Next Priority
 
+## Staff Reading foundation checkpoint
+
+The Staff Reading foundation is now available from the mode-selection screen.
+
+Current scope:
+
+- dedicated feature-local Staff Reading page and components
+- static Note Hunt and Rhythm Challenge presentation modes
+- reusable treble-staff rendering based on musical staff coordinates, including ledger-line support
+- large six-string fretboard preview with selected-string and position-range highlighting
+- local setup state for position, string rules, strings, notes, octaves, accidentals, durations, and play boundary
+- one normalized play-boundary value shared by the Capture Line, Hit Zone, and fretboard preview
+- no persistence for Staff Reading settings yet
+
+Intentionally deferred:
+
+- moving or generated notes
+- pitch, microphone, MIDI, or guitar input
+- validation, timing judgments, scoring, streaks, waves, results, and Play Again
+
+Assumption: the existing in-app mode selector is the route boundary for this frontend-only app, so no URL router was introduced.
+
+Exact next recommended prompt scope: implement the Note Hunt core loop only—right-to-left note movement, settings-constrained note generation, input-adapter test controls, pitch/string validation, Capture Line misses, basic scoring/streaks, waves, and a simple results/replay flow. Keep Rhythm Challenge timing inactive until that shared loop is stable.
+
 ## 1. Verify deployed build and Fluency Score feel
 
 Current checkpoint:

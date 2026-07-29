@@ -1,0 +1,580 @@
+FRETBOARD DROP STAFF READING
+PROMPT 01: FOUNDATION, LAYOUT, AND SETTINGS
+
+Read and execute this prompt from the repository's prompts folder.
+
+Also read:
+
+doc/STAFF_READING_MODE_PLAN.md
+
+Use the approved Staff Reading wireframe in:
+
+doc/wireframes/
+
+as visual guidance.
+
+Do not implement active gameplay in this prompt.
+
+This prompt is only for creating the Staff Reading foundation, static layout, settings, and clean architecture needed for later prompts.
+
+==================================================
+PRIMARY GOAL
+==================================================
+
+Add a new Staff Reading mode/page to Fretboard Drop while preserving all existing functionality.
+
+Follow the repository's existing architecture and conventions.
+
+Apply these principles:
+
+- Steve Krug: obvious purpose, obvious next action, minimal confusion
+- Edward Tufte: high information density without clutter
+- Steve Jobs: focused, polished, emotionally clear experience
+- Rob Pike and Ken Thompson: simple code, minimal abstraction, low tech debt
+
+Core mantra:
+
+Do not overcomplicate.
+
+Prefer the smallest clear implementation that creates a strong foundation for later gameplay prompts.
+
+==================================================
+SCOPE BOUNDARY
+==================================================
+
+This prompt should create:
+
+- Staff Reading route or mode entry
+- Staff Reading screen shell
+- Note Hunt and Rhythm Challenge visual modes
+- Practice settings
+- Treble staff rendering foundation
+- Large fretboard presentation
+- Static demonstration notes
+- Adjustable play-boundary preview
+- Clean feature-local architecture
+- Responsive desktop and large-monitor layout
+
+This prompt should not create:
+
+- Moving notes
+- Note spawning
+- Note-generation logic
+- Guitar pitch detection
+- MIDI input
+- Microphone input
+- Gameplay scoring
+- Accuracy calculation
+- Streak logic
+- Hit or miss validation
+- Timing judgment
+- Wave progression
+- Results screen
+- Melody Mode
+- Interval Mode
+- Scale Mode
+- Daily challenges
+- Multiplayer
+- Backend
+- Authentication
+- Database changes
+
+==================================================
+PROTECT EXISTING FUNCTIONALITY
+==================================================
+
+Do not modify or regress:
+
+- Existing Fretboard Drop gameplay
+- Existing timing modes
+- Existing score behavior
+- Existing settings
+- Existing local persistence
+- Existing results and Play Again behavior
+- Existing String Focus behavior
+- Existing target generation
+- Existing routes except where minimally necessary to add Staff Reading
+- Existing shared components unless a safe reusable improvement is clearly warranted
+
+Avoid broad rewrites.
+
+Do not move unrelated files.
+
+Do not rename unrelated components.
+
+==================================================
+FEATURE ORGANIZATION
+==================================================
+
+Create a dedicated feature area for Staff Reading using the repository's existing folder conventions.
+
+Prefer a clear structure conceptually similar to:
+
+src/features/staff-reading/
+  components/
+  config/
+  types/
+  StaffReadingPage.tsx
+
+Adapt this to the actual repository structure.
+
+Keep Staff Reading code together rather than scattering it through the existing game implementation.
+
+Do not create speculative abstraction layers.
+
+Create only the interfaces and components needed for this prompt and the clearly planned next steps.
+
+==================================================
+STAFF READING ENTRY
+==================================================
+
+Add an obvious way to open Staff Reading from the existing app.
+
+Use the existing navigation or game-selection pattern.
+
+Do not redesign the whole navigation system.
+
+The entry should be clearly labeled:
+
+Staff Reading
+
+Use a simple music-notation icon only if the project already has a suitable icon system.
+
+==================================================
+SCREEN LAYOUT
+==================================================
+
+Build a polished desktop-first Staff Reading screen.
+
+The overall gameplay preview should include:
+
+TOP AREA
+
+- Back or navigation control consistent with the current app
+- Staff Reading title
+- Current mode selector
+- Static placeholder score, accuracy, or streak area only if useful for layout
+- Pause control may be shown as a disabled or nonfunctional visual placeholder if needed
+
+STAFF AREA
+
+- Treble clef
+- Five-line staff
+- Correct vertical spacing
+- Responsive staff width
+- Static demonstration notes
+- Ledger-line support in the rendering approach, even if only one demo ledger note is shown
+- Capture Line for Note Hunt
+- Hit Zone for Rhythm Challenge
+
+FRETBOARD AREA
+
+- Large guitar fretboard
+- Approximately half of the main gameplay height
+- String labels
+- Fret numbers
+- Clear visual relationship between the staff and guitar
+- Selected-string highlighting in the settings preview
+- Position-range highlighting in the settings preview
+
+SETTINGS AREA
+
+- Practice Mode
+- Position
+- String Rule
+- Strings
+- Note selection placeholder
+- Octave selection placeholder
+- Accidentals placeholder
+- Duration placeholder
+- Play-boundary adjustment
+
+Do not overcrowd the gameplay region.
+
+Settings may be placed below or beside the preview, depending on the app's existing layout and available width.
+
+==================================================
+VISUAL MODES
+==================================================
+
+Create two immediately distinguishable visual states.
+
+------------------------------
+NOTE HUNT
+------------------------------
+
+Use a restrained green visual identity.
+
+Show:
+
+- Label: Note Hunt
+- Secondary label: Pitch Mode
+- Thin bright Capture Line
+- No beat grid
+- No metronome pulse
+- Static demonstration notes
+- Clear instruction:
+
+Play the correct note any time before it reaches the Capture Line.
+
+The screen should visually communicate that timing does not matter.
+
+------------------------------
+RHYTHM CHALLENGE
+------------------------------
+
+Use a restrained purple visual identity.
+
+Show:
+
+- Label: Rhythm Challenge
+- Secondary label: Rhythm Mode
+- Wider glowing Hit Zone
+- Static beat-grid preview
+- Static tempo or metronome preview
+- Static demonstration notes with rhythmic durations
+- Clear instruction:
+
+Play the note exactly when it reaches the Hit Zone.
+
+The screen should visually communicate that the player must wait for the beat.
+
+------------------------------
+MODE SWITCHING
+------------------------------
+
+Switching modes should immediately update:
+
+- Accent treatment
+- Instruction copy
+- Capture Line versus Hit Zone
+- Beat-grid visibility
+- Metronome or tempo placeholder visibility
+- Relevant settings visibility when appropriate
+
+Do not duplicate the entire page for the two modes.
+
+Reuse shared layout while keeping mode-specific presentation clear.
+
+==================================================
+TREBLE STAFF FOUNDATION
+==================================================
+
+Create a reusable treble-staff rendering component suitable for later animation.
+
+Requirements:
+
+- Five staff lines
+- Treble clef
+- Noteheads at correct vertical positions
+- Stem direction can remain simple for the demo
+- Ledger lines supported by the rendering model
+- Notes remain positioned by musical staff coordinate, not arbitrary per-note CSS
+- Horizontal note position must be independently controllable from vertical staff position
+- Layout should be suitable for right-to-left scrolling in a later prompt
+
+Use static demo notes for now.
+
+Do not implement movement.
+
+Avoid importing a large notation library unless the repository already uses one or there is a compelling, documented reason.
+
+Prefer a small, controlled implementation.
+
+==================================================
+FRETBOARD FOUNDATION
+==================================================
+
+Reuse the app's existing fretboard implementation if it can be safely reused without altering existing behavior.
+
+Otherwise create a feature-local presentation component using existing visual conventions.
+
+Requirements:
+
+- Six strings labeled E A D G B e
+- Fret numbers
+- Visible frets covering at least the range used by the selected position
+- Large enough for large-screen guitar practice
+- Position-range highlighting
+- Selected-string highlighting
+- No correct answer revealed before gameplay
+- No active input or validation yet
+
+The approved wireframe is visual guidance, not a pixel-perfect mandate.
+
+==================================================
+PRACTICE SETTINGS
+==================================================
+
+Create functioning local UI state for the settings below.
+
+The settings do not need to drive gameplay yet, but the visual preview should react where practical.
+
+------------------------------
+PRACTICE MODE
+------------------------------
+
+- Note Hunt
+- Rhythm Challenge
+
+------------------------------
+POSITION
+------------------------------
+
+- First Position: frets 0 to 4
+- Second Position: frets 2 to 6
+- Third Position: frets 3 to 7
+- Fifth Position: frets 5 to 9
+- Seventh Position: frets 7 to 11
+- Custom Range
+
+Use a centralized configuration object for preset ranges.
+
+Do not repeat ranges in multiple components.
+
+For Custom Range, provide simple start-fret and end-fret controls.
+
+Keep validation simple:
+
+- Start cannot exceed end
+- Values must remain within the fretboard's supported range
+
+------------------------------
+STRING RULE
+------------------------------
+
+- Exact String
+- Any Allowed String
+
+Do not add a preferred-string option.
+
+------------------------------
+STRING SELECTION
+------------------------------
+
+Allow multi-select for:
+
+- E
+- A
+- D
+- G
+- B
+- e
+
+Require at least one selected string.
+
+Use stable internal identifiers that distinguish low E from high e.
+
+------------------------------
+NOTE SELECTION
+------------------------------
+
+Create a compact placeholder control for:
+
+- Natural notes
+- All notes
+- Custom
+
+It does not need to generate notes yet.
+
+------------------------------
+OCTAVE
+------------------------------
+
+Create a compact multi-select or segmented control suitable for scientific pitch octaves.
+
+Use reasonable guitar-relevant placeholder options.
+
+------------------------------
+ACCIDENTALS
+------------------------------
+
+Create a compact placeholder control.
+
+Examples:
+
+- None
+- Sharps
+- Flats
+- Both
+
+Do not implement note-generation behavior yet.
+
+------------------------------
+DURATION
+------------------------------
+
+For Note Hunt, duration may remain visually available but should be clearly secondary.
+
+For Rhythm Challenge, show duration options more prominently.
+
+Examples:
+
+- Quarter
+- Eighth
+- Half
+- Mixed
+
+Do not implement timing yet.
+
+==================================================
+PLAY BOUNDARY
+==================================================
+
+The approved default is near the seventh fret.
+
+Implement the boundary position as centralized configuration and local UI state.
+
+Do not hard-code separate pixel coordinates across components.
+
+Use a normalized horizontal value.
+
+Conceptually:
+
+type PlayBoundarySettings = {
+  normalizedX: number
+  snapToFret: boolean
+}
+
+Requirements:
+
+- Default visually aligns near the seventh fret
+- A simple slider adjusts the position
+- Moving the slider updates both:
+  - Note Hunt Capture Line
+  - Rhythm Challenge Hit Zone
+- Include a Snap to fret toggle
+- Include Reset to default
+- Show a compact preview if useful
+- Store the setting locally within the feature state for now
+- Persistence may be added later unless the repository already has an obvious safe local-settings pattern
+
+The same position value must be consumable later by:
+
+- Rendering
+- Boundary-crossing logic
+- Rhythm timing judgment
+
+Do not implement those later systems now.
+
+==================================================
+STATIC DEMONSTRATION DATA
+==================================================
+
+Use a small static set of demo notes to communicate the intended layout.
+
+Requirements:
+
+- Notes remain on correct staff lines or spaces
+- Include varied vertical positions
+- Include at least one rhythmic grouping in Rhythm Challenge
+- Do not animate
+- Do not imply real scoring
+- Clearly keep demo data isolated from future gameplay state
+
+==================================================
+RESPONSIVE DESIGN
+==================================================
+
+Optimize for:
+
+- Desktop
+- Large monitors
+- Laptop widths
+
+The primary target is large-screen guitar practice.
+
+Requirements:
+
+- Fretboard remains visually dominant
+- Staff remains legible
+- Settings stay dense but readable
+- Avoid excessive empty space
+- Avoid tiny text
+- Avoid burying the main action below unnecessary panels
+- No horizontal page overflow at supported desktop widths
+
+A mobile-specific redesign is not required in this prompt.
+
+==================================================
+ACCESSIBILITY
+==================================================
+
+- Use semantic controls
+- Provide visible focus states
+- Do not rely only on color to identify the mode
+- Use text labels for Capture Line and Hit Zone
+- Ensure reasonable contrast
+- Respect reduced-motion preferences, even though no gameplay animation is added yet
+
+==================================================
+TESTING
+==================================================
+
+Run the repository's existing equivalents of:
+
+- Typecheck
+- Tests
+- Production build
+
+Add focused tests only where they provide clear value for:
+
+- Position preset configuration
+- Custom fret-range validation
+- At least one selected string
+- Play-boundary clamping or reset behavior
+- Mode-specific UI visibility
+
+Do not add browser automation.
+
+Do not use Playwright.
+
+Do not use screenshot testing.
+
+The user will manually inspect the interface in the browser.
+
+==================================================
+DOCUMENTATION
+==================================================
+
+Update the appropriate project documentation with:
+
+- Staff Reading foundation added
+- Current implementation scope
+- Deferred gameplay work
+- Any assumptions made
+- Exact next recommended prompt scope
+
+Do not rewrite the entire roadmap.
+
+==================================================
+FINAL REPORT
+==================================================
+
+Report:
+
+- Files added
+- Files modified
+- Route or navigation changes
+- Component structure
+- State and configuration decisions
+- How the play boundary is represented
+- What remains intentionally unimplemented
+- Typecheck result
+- Test result
+- Build result
+- Any assumptions or blockers
+
+Do not claim gameplay works.
+
+End the final response with exactly:
+
+TASK COMPLETE
+
+only when every requested change and required check has finished successfully.
+
+Otherwise end with:
+
+TASK INCOMPLETE
+
+and list the exact remaining work or blocker.

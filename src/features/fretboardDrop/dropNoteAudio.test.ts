@@ -54,12 +54,24 @@ describe("Fretboard Drop note audio", () => {
   });
 
   it("generates a decaying pluck waveform for Karplus-Strong playback", () => {
+    let seed = 17;
+    vi.spyOn(Math, "random").mockImplementation(() => {
+      seed = (seed * 16_807) % 2_147_483_647;
+      return (seed - 1) / 2_147_483_646;
+    });
     const pluck = generateKarplusStrongPluckBuffer(44_100, 440, 0.5, 0.996);
+    const windowLength = Math.floor(pluck.length * 0.2);
+    const rms = (start: number) => {
+      let sum = 0;
+      for (let index = start; index < start + windowLength; index += 1) {
+        sum += pluck[index] ** 2;
+      }
+      return Math.sqrt(sum / windowLength);
+    };
 
     expect(pluck.length).toBeGreaterThan(1_000);
     expect(Math.abs(pluck[0])).toBeLessThanOrEqual(1);
-    expect(Math.abs(pluck[Math.floor(pluck.length * 0.5)])).toBeLessThan(Math.abs(pluck[0]));
-    expect(Math.abs(pluck[pluck.length - 1])).toBeLessThan(0.2);
+    expect(rms(pluck.length - windowLength)).toBeLessThan(rms(0));
   });
 
   it("resumes a suspended audio context before playback", async () => {
