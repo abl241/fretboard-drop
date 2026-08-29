@@ -98,6 +98,9 @@ export type DropGameState = {
   bestStreak: number;
   recentHitProgresses: readonly number[];
   hitProgresses: readonly number[];
+  survivalResponseWindowMs: number;
+  recentSurvivalResponseRatios: readonly number[];
+  fastestSurvivalResponseMs: number | null;
   runStartedAt: number;
   now: number;
   targetSeed: number;
@@ -110,7 +113,6 @@ export type DropGameState = {
   practiceContext: DropPracticeContext;
   runMode: DropRunMode;
   runFormat: DropRunFormat;
-  bestSurvivalDurationAtStart: number;
   isHorizontalMode: boolean;
   speedMode: DropSpeedMode;
   focusPool: readonly DropFocusPoolCell[];
@@ -134,4 +136,5 @@ export type DropGameResult = {
   speedMode: DropSpeedMode;
   focusPoolSize: number;
   survivalDurationMs: number;
+  fastestSurvivalResponseMs: number | null;
 };

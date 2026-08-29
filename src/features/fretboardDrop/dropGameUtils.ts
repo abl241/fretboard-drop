@@ -14,6 +14,7 @@ import type {
   DropPromptStagePosition,
   DropVisibleTargetContext,
 } from "./dropGameTypes";
+import { SURVIVAL_STARTING_RESPONSE_WINDOW_MS } from "./survivalDifficulty";
 
 export const DROP_BEST_SCORE_KEY = "guitarrise:fretboard-drop:best-score:v1";
 export const DROP_RUN_DURATION_MS = 60_000;
@@ -248,21 +249,13 @@ export function runFormatMissRemovesLife(runFormat: DropRunFormat): boolean {
 }
 
 export function isNewDropPersonalBest({
-  runFormat,
   score,
   bestScore,
-  survivalDurationMs,
-  bestSurvivalDurationMs,
 }: {
-  runFormat: DropRunFormat;
   score: number;
   bestScore: number;
-  survivalDurationMs: number;
-  bestSurvivalDurationMs: number;
 }): boolean {
-  if (runFormat === "timed-trial") return score > bestScore;
-  return survivalDurationMs > bestSurvivalDurationMs
-    || (survivalDurationMs === bestSurvivalDurationMs && score > bestScore);
+  return score > bestScore;
 }
 
 export function getDropSpeedModeConfig(speedMode: DropSpeedMode = DEFAULT_RETURNING_DROP_SPEED_MODE) {
@@ -374,6 +367,7 @@ export type DropDurationOptions = {
   recentHitProgresses?: readonly number[];
   occupiedStagePositions?: readonly DropPromptStagePosition[];
   speedMode?: DropSpeedMode;
+  responseWindowMs?: number;
 };
 
 function getSeededDurationVariation(seed: number): number {
@@ -399,6 +393,9 @@ function getHitTimingAdjustmentMs(recentHitProgresses: readonly number[] = []): 
 }
 
 export function getDropDurationMs(score: number, options: DropDurationOptions = {}): number {
+  if (options.responseWindowMs !== undefined) {
+    return Math.max(1, Math.round(options.responseWindowMs));
+  }
   const speedConfig = getDropSpeedModeConfig(options.speedMode);
   const elapsedMs = options.elapsedMs ?? DROP_RUN_DURATION_MS;
   const earlyForgiveness = elapsedMs < 7_000 ? Math.round((1 - elapsedMs / 7_000) * speedConfig.earlyForgivenessMs) : 0;
@@ -574,9 +571,14 @@ export function readBestDropScore(
   try {
     const selected = normalizeStringSelection(selection);
     const normalizedPractice = normalizePracticeContext(practiceContext);
-    const selectedBest = parseStoredBestScore(window.localStorage.getItem(getBestScoreStorageKey(selected, normalizedPractice, speedMode, runFormat)));
+    const persistenceSpeedMode = runFormat === "survival" ? undefined : speedMode;
+    const selectedBest = parseStoredBestScore(window.localStorage.getItem(getBestScoreStorageKey(selected, normalizedPractice, persistenceSpeedMode, runFormat)));
     if (selectedBest > 0) return selectedBest;
-    if (runFormat === "survival") return 0;
+    if (runFormat === "survival") {
+      return Math.max(...DROP_SPEED_MODE_CONFIGS.map((config) => (
+        parseStoredBestScore(window.localStorage.getItem(getBestScoreStorageKey(selected, normalizedPractice, config.id, runFormat)))
+      )));
+    }
     if (runFormat === "timed-trial") {
       const legacyTimedBest = parseStoredBestScore(window.localStorage.getItem(getBestScoreStorageKey(selected, normalizedPractice, speedMode, "timed")));
       if (legacyTimedBest > 0) return legacyTimedBest;
@@ -646,7 +648,8 @@ export function writeBestDropScore(
   runFormat: DropRunFormat = DEFAULT_DROP_RUN_FORMAT,
 ): void {
   try {
-    window.localStorage.setItem(getBestScoreStorageKey(selection, practiceContext, speedMode, runFormat), String(score));
+    const persistenceSpeedMode = runFormat === "survival" ? undefined : speedMode;
+    window.localStorage.setItem(getBestScoreStorageKey(selection, practiceContext, persistenceSpeedMode, runFormat), String(score));
   } catch {
     // Personal best is nice-to-have local state only.
   }
@@ -868,6 +871,8 @@ export type SpawnStreamTargetInput = {
   runMode: DropRunMode;
   focusPool: readonly DropFocusPoolCell[];
   speedMode?: DropSpeedMode;
+  runFormat?: DropRunFormat;
+  survivalResponseWindowMs?: number;
   inputLocked?: boolean;
 };
 
@@ -908,6 +913,9 @@ export function spawnStreamTarget(input: SpawnStreamTargetInput): {
     elapsedMs: input.elapsedMs,
     recentHitProgresses: input.recentHitProgresses,
     speedMode: input.speedMode ?? DEFAULT_RETURNING_DROP_SPEED_MODE,
+    ...(input.runFormat === "survival" ? {
+      responseWindowMs: input.survivalResponseWindowMs ?? SURVIVAL_STARTING_RESPONSE_WINDOW_MS,
+    } : {}),
     occupiedStagePositions,
   };
   const previousCellId = input.fallingTargets.length > 0
@@ -954,6 +962,9 @@ export function createInitialDropState(now: number = 0): DropGameState {
     bestStreak: 0,
     recentHitProgresses: [],
     hitProgresses: [],
+    survivalResponseWindowMs: SURVIVAL_STARTING_RESPONSE_WINDOW_MS,
+    recentSurvivalResponseRatios: [],
+    fastestSurvivalResponseMs: null,
     runStartedAt: now,
     now,
     targetSeed: 1,
@@ -965,7 +976,6 @@ export function createInitialDropState(now: number = 0): DropGameState {
     practiceContext: DEFAULT_DROP_PRACTICE_CONTEXT,
     runMode: "normal",
     runFormat: DEFAULT_DROP_RUN_FORMAT,
-    bestSurvivalDurationAtStart: 0,
     isHorizontalMode: true,
     speedMode: DEFAULT_FIRST_TIME_DROP_SPEED_MODE,
     focusPool: [],

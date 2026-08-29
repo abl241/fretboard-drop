@@ -12,6 +12,7 @@ import {
 import { appendCompletedRunToHistory } from "./dropRunHistory";
 import { FretboardDropGame, dropGameReducer } from "./FretboardDropGame";
 import type { DropFocusPoolCell, DropSpeedMode } from "./dropGameTypes";
+import { SURVIVAL_STARTING_RESPONSE_WINDOW_MS } from "./survivalDifficulty";
 import {
   DEADLINE_CONTACT_PERCENT,
   HorizontalDeadlineStage,
@@ -1296,7 +1297,8 @@ describe("FretboardDropGame", () => {
     });
 
     expect(screen.queryByTestId("miss-reveal")).not.toBeInTheDocument();
-    expect(screen.getByText("survival complete")).toBeInTheDocument();
+    expect(screen.getByText("Game Over")).toBeInTheDocument();
+    expect(screen.getByText("Score: 0")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Play Again" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Play Again" }));
     expect(screen.getByLabelText("3 lives")).toBeInTheDocument();
@@ -1367,7 +1369,7 @@ describe("FretboardDropGame", () => {
 
     render(<FretboardDropGame />);
     expect(screen.getByRole("button", { name: /Survival/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("3 misses")).toBeInTheDocument();
+    expect(screen.getByText("3 lives")).toBeInTheDocument();
   });
 
   it("shows only the governing HUD metric for each run format", () => {
@@ -1381,8 +1383,8 @@ describe("FretboardDropGame", () => {
     fireEvent.click(screen.getByRole("button", { name: /Survival/ }));
     fireEvent.click(screen.getByRole("button", { name: "Start Run" }));
     expect(screen.getByLabelText("3 lives")).toBeInTheDocument();
-    expect(screen.getByLabelText("Survival time 0:00")).toBeInTheDocument();
     expect(screen.queryByLabelText(/seconds remaining/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Survival time/i)).not.toBeInTheDocument();
   });
 
   it("keeps Timed Trial running after three misses but ends it at sixty seconds", () => {
@@ -1450,5 +1452,100 @@ describe("FretboardDropGame", () => {
     expect(state.combo).toBe(0);
     expect(state.fallingTargets).toEqual([target]);
     expect(getTargetProgress(state.fallingTargets[0]!, tapAt)).toBeCloseTo(200 / target.durationMs);
+  });
+
+  it("starts Survival with three lives and the adaptive starting window", () => {
+    const state = startHorizontalReducerGame({ runFormat: "survival" });
+    expect(state.lives).toBe(3);
+    expect(state.survivalResponseWindowMs).toBe(SURVIVAL_STARTING_RESPONSE_WINDOW_MS);
+    expect(state.fallingTargets[0]?.durationMs).toBe(SURVIVAL_STARTING_RESPONSE_WINDOW_MS);
+  });
+
+  it("scores a correct Survival target exactly once and records its response", () => {
+    let state = startHorizontalReducerGame({ runFormat: "survival" });
+    const target = state.fallingTargets[0]!;
+    state = dropGameReducer(state, {
+      type: "fret-click",
+      now: target.startedAt + 500,
+      stringIndex: target.stringIndex,
+      fret: target.fret,
+      note: target.note,
+    });
+
+    expect(state.score).toBe(1);
+    expect(state.correct).toBe(1);
+    expect(state.fastestSurvivalResponseMs).toBe(500);
+    expect(state.fallingTargets).toHaveLength(1);
+    expect(state.fallingTargets[0]?.id).not.toBe(target.id);
+  });
+
+  it("does not score a wrong answer or an impacted Survival target", () => {
+    let state = startHorizontalReducerGame({ runFormat: "survival" });
+    const target = state.fallingTargets[0]!;
+    state = dropGameReducer(state, {
+      type: "fret-click",
+      now: target.startedAt + 200,
+      stringIndex: target.stringIndex,
+      fret: target.fret === 0 ? 1 : 0,
+      note: target.note,
+    });
+    expect(state.score).toBe(0);
+
+    state = dropGameReducer(state, { type: "tick", now: target.startedAt + target.durationMs });
+    expect(state.score).toBe(0);
+  });
+
+  it("accelerates after sustained fast Survival answers and holds difficulty on a miss", () => {
+    let state = startHorizontalReducerGame({ runFormat: "survival" });
+    for (let index = 0; index < 4; index += 1) {
+      const target = state.fallingTargets[0]!;
+      state = dropGameReducer(state, {
+        type: "fret-click",
+        now: target.startedAt + target.durationMs * 0.18,
+        stringIndex: target.stringIndex,
+        fret: target.fret,
+        note: target.note,
+      });
+    }
+    expect(state.survivalResponseWindowMs).toBeLessThan(SURVIVAL_STARTING_RESPONSE_WINDOW_MS);
+    expect(state.fallingTargets[0]?.durationMs).toBe(state.survivalResponseWindowMs);
+
+    const responseWindowBeforeMiss = state.survivalResponseWindowMs;
+    const missedTarget = state.fallingTargets[0]!;
+    state = dropGameReducer(state, {
+      type: "tick",
+      now: missedTarget.startedAt + missedTarget.durationMs,
+    });
+    expect(state.survivalResponseWindowMs).toBe(responseWindowBeforeMiss);
+  });
+
+  it("fully resets Survival run state without changing the supplied personal best", () => {
+    let state = startHorizontalReducerGame({ runFormat: "survival" });
+    const target = state.fallingTargets[0]!;
+    state = dropGameReducer(state, {
+      type: "fret-click",
+      now: target.startedAt + 300,
+      stringIndex: target.stringIndex,
+      fret: target.fret,
+      note: target.note,
+    });
+    state = dropGameReducer(state, { type: "reset", now: 10_000 });
+    state = dropGameReducer(state, {
+      type: "start",
+      now: 10_000,
+      bestScore: 9,
+      stringSelection: [0],
+      practiceContext: DEFAULT_DROP_PRACTICE_CONTEXT,
+      speedMode: "practice-tempo",
+      runFormat: "survival",
+      isHorizontalMode: true,
+    });
+
+    expect(state.score).toBe(0);
+    expect(state.lives).toBe(3);
+    expect(state.recentSurvivalResponseRatios).toEqual([]);
+    expect(state.survivalResponseWindowMs).toBe(SURVIVAL_STARTING_RESPONSE_WINDOW_MS);
+    expect(state.fastestSurvivalResponseMs).toBeNull();
+    expect(state.bestScoreAtStart).toBe(9);
   });
 });

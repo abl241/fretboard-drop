@@ -73,6 +73,7 @@ describe("Fretboard Drop utilities", () => {
     expect(readBestDropScore([0], DEFAULT_DROP_PRACTICE_CONTEXT, undefined, "survival")).toBe(0);
     writeBestDropScore(7, [0], DEFAULT_DROP_PRACTICE_CONTEXT, "practice-tempo", "survival");
     expect(readBestDropScore([0], DEFAULT_DROP_PRACTICE_CONTEXT, "practice-tempo", "survival")).toBe(7);
+    expect(readBestDropScore([0], DEFAULT_DROP_PRACTICE_CONTEXT, "performance-tempo", "survival")).toBe(7);
     expect(readBestDropScore([0], DEFAULT_DROP_PRACTICE_CONTEXT, "practice-tempo", "timed-trial")).toBe(11);
     window.localStorage.clear();
   });
@@ -84,12 +85,11 @@ describe("Fretboard Drop utilities", () => {
     window.localStorage.clear();
   });
 
-  it("uses one mode-aware personal-best rule", () => {
-    expect(isNewDropPersonalBest({ runFormat: "timed-trial", score: 12, bestScore: 11, survivalDurationMs: 0, bestSurvivalDurationMs: 0 })).toBe(true);
-    expect(isNewDropPersonalBest({ runFormat: "timed-trial", score: 11, bestScore: 11, survivalDurationMs: 0, bestSurvivalDurationMs: 0 })).toBe(false);
-    expect(isNewDropPersonalBest({ runFormat: "survival", score: 1, bestScore: 99, survivalDurationMs: 61_000, bestSurvivalDurationMs: 60_000 })).toBe(true);
-    expect(isNewDropPersonalBest({ runFormat: "survival", score: 999, bestScore: 1, survivalDurationMs: 59_000, bestSurvivalDurationMs: 60_000 })).toBe(false);
-    expect(isNewDropPersonalBest({ runFormat: "survival", score: 2, bestScore: 1, survivalDurationMs: 60_000, bestSurvivalDurationMs: 60_000 })).toBe(true);
+  it("uses completed-target score as the personal-best rule for both run formats", () => {
+    expect(isNewDropPersonalBest({ score: 12, bestScore: 11 })).toBe(true);
+    expect(isNewDropPersonalBest({ score: 11, bestScore: 11 })).toBe(false);
+    expect(isNewDropPersonalBest({ score: 1, bestScore: 99 })).toBe(false);
+    expect(isNewDropPersonalBest({ score: 999, bestScore: 1 })).toBe(true);
   });
 
   it("uses the current note pool for generated targets", () => {
