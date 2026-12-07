@@ -304,7 +304,6 @@ export function StaffReadingPage({ onBack }: { onBack: () => void }) {
             <Music2 />
           </span>
           <div>
-            <p>Fretboard Drop</p>
             <h1>Staff Reading</h1>
           </div>
         </div>

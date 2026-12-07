@@ -21,7 +21,7 @@ describe("guidedProgressView", () => {
     expect(view.overallProgressLabel).toBe("0 of 13 runs complete");
     expect(view.nextStepPreview).toBe("Next: Learn B + C with help");
     expect(view.primaryActionLabel).toBe("Learn A");
-    expect(view.resumeEyebrow).toBe("STEP 1 OF 13");
+    expect(view.resumeEyebrow).toBe("Step 1 of 13");
   });
 
   it("shows part labels only on multi-part levels", () => {

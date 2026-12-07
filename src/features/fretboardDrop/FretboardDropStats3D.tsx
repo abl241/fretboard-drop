@@ -146,10 +146,10 @@ export function FretboardDropStats3D({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onRotationChange(preset.rotation)}
-                className={`drop-stats-3d-preset-button inline-flex min-h-8 items-center justify-center rounded-md border px-2.5 text-xs font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+                className={`drop-stats-3d-preset-button inline-flex min-h-8 items-center justify-center rounded-md border px-2.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
                   isSelected
                     ? "border-amber-100 bg-amber-200 text-slate-950"
-                    : "border-slate-700/80 bg-slate-950/52 text-slate-300 hover:border-cyan-200/70 hover:text-cyan-100"
+                    : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
                 }`}
               >
                 {preset.label}
@@ -162,7 +162,7 @@ export function FretboardDropStats3D({
           aria-label="Zoom out"
           disabled={zoom <= DROP_STATS_3D_ZOOM_LIMITS.min}
           onClick={() => onZoomChange(clampDropStats3DZoom(zoom - DROP_STATS_3D_ZOOM_STEP))}
-          className="drop-stats-3d-zoom-button inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/52 px-2 text-sm font-black text-slate-300 transition hover:border-cyan-200/70 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 disabled:cursor-not-allowed disabled:opacity-45"
+          className="drop-stats-3d-zoom-button inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/52 px-2 text-sm font-semibold text-slate-300 transition hover:border-cyan-200/70 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 disabled:cursor-not-allowed disabled:opacity-45"
         >
           −
         </button>
@@ -171,14 +171,14 @@ export function FretboardDropStats3D({
           aria-label="Zoom in"
           disabled={zoom >= DROP_STATS_3D_ZOOM_LIMITS.max}
           onClick={() => onZoomChange(clampDropStats3DZoom(zoom + DROP_STATS_3D_ZOOM_STEP))}
-          className="drop-stats-3d-zoom-button inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/52 px-2 text-sm font-black text-slate-300 transition hover:border-cyan-200/70 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 disabled:cursor-not-allowed disabled:opacity-45"
+          className="drop-stats-3d-zoom-button inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/52 px-2 text-sm font-semibold text-slate-300 transition hover:border-cyan-200/70 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 disabled:cursor-not-allowed disabled:opacity-45"
         >
           +
         </button>
         <button
           type="button"
           onClick={onResetView}
-          className="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-950/52 px-2.5 text-xs font-black text-slate-300 transition hover:border-cyan-200/70 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+          className="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-950/52 px-2.5 text-xs font-semibold text-slate-300 transition hover:border-cyan-200/70 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           Reset view

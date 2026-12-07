@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Check, Info, RotateCcw, Timer, Trophy, Volume2, X, Zap } from "lucide-react";
+import { ArrowLeft, Check, Info, RotateCcw, SlidersHorizontal, Timer, Trophy, Volume2, VolumeX, X, Zap } from "lucide-react";
+import { SHOW_DEBUG_HUD } from "@/lib/debugFlags";
+import { buildCellNeedWeights, getWeakSpots, type CellNeedWeights, type WeakSpot } from "./adaptiveTargeting";
 import { DOT_FRETS, DOUBLE_DOT_FRETS, OPEN_STRING_NOTES, getNoteAtFret, type Note } from "@/lib/fretboard";
 import type {
   DropFeedback,
@@ -87,6 +89,8 @@ import {
   type DropRunTrend,
 } from "./dropRunHistory";
 import {
+  flushCellProgressWrites,
+  readCellProgressRecordsSync,
   recordCellProgressSafely,
   recordCorrectTargetCellProgress,
   recordMissedTargetCellProgress,
@@ -99,7 +103,6 @@ import {
   SURVIVAL_STARTING_RESPONSE_WINDOW_MS,
 } from "./survivalDifficulty";
 
-const DEV_BUILD_NOTE = "Dev note: 3D mouse zoom and material separation polished.";
 const PHONE_LANDSCAPE_MEDIA_QUERY = "(orientation: landscape) and (max-height: 520px) and (max-width: 950px)";
 const DROP_RUN_MODE = "standard-60s";
 const DROP_FOCUS_RUN_MODE = "focus-practice";
@@ -118,6 +121,7 @@ type DropGameAction =
       runFormat?: DropRunFormat;
       runMode?: "normal" | "focus";
       focusPool?: readonly DropFocusPoolCell[];
+      adaptiveWeights?: CellNeedWeights | null;
       isHorizontalMode?: boolean;
     }
   | { type: "reset"; now: number }
@@ -167,6 +171,7 @@ function applyScheduledStreamSpawn(state: DropGameState, now: number): DropGameS
     runFormat: state.runFormat,
     survivalResponseWindowMs: state.survivalResponseWindowMs,
     inputLocked: state.missReveal !== null,
+    adaptiveWeights: state.adaptiveWeights,
   });
 
   if (!spawned) return state;
@@ -199,6 +204,7 @@ function createFirstStreamTarget(
   focusPool: readonly DropFocusPoolCell[],
   speedMode: DropSpeedMode,
   runFormat: DropRunFormat,
+  adaptiveWeights: CellNeedWeights | null = null,
 ): DropTarget {
   const durationOptions = {
     combo: 0,
@@ -208,7 +214,7 @@ function createFirstStreamTarget(
   };
   return runMode === "focus"
     ? makeFocusDropTarget(1, now, 0, focusPool, undefined, durationOptions)
-    : makeDropTarget(1, now, 0, undefined, stringSelection, practiceContext, durationOptions);
+    : makeDropTarget(1, now, 0, undefined, stringSelection, practiceContext, durationOptions, adaptiveWeights);
 }
 
 export function dropGameReducer(state: DropGameState, action: DropGameAction): DropGameState {
@@ -225,6 +231,7 @@ export function dropGameReducer(state: DropGameState, action: DropGameAction): D
         focusPool,
         action.speedMode,
         action.runFormat ?? DEFAULT_DROP_RUN_FORMAT,
+        runMode === "normal" ? action.adaptiveWeights ?? null : null,
       );
       return {
         ...createInitialDropState(action.now),
@@ -240,6 +247,7 @@ export function dropGameReducer(state: DropGameState, action: DropGameAction): D
         speedMode: action.speedMode,
         runFormat: action.runFormat ?? DEFAULT_DROP_RUN_FORMAT,
         focusPool,
+        adaptiveWeights: runMode === "normal" ? action.adaptiveWeights ?? null : null,
         bestScoreAtStart: action.bestScore,
       };
     }
@@ -788,6 +796,7 @@ export function FretboardDropGame({
       practiceContext: runPracticeContext,
       speedMode: speedModeOverride,
       runFormat: runFormatOverride,
+      adaptiveWeights: buildCellNeedWeights(readCellProgressRecordsSync()),
       isHorizontalMode: useHorizontalDeadlineStage,
     });
     trackDropEvent("run_started", {
@@ -898,14 +907,14 @@ export function FretboardDropGame({
   }
 
   return (
-    <div className="min-h-[calc(100vh-1px)] bg-[#080a0f] text-slate-50">
+    <div className="min-h-[var(--mode-viewport-h,100dvh)] bg-[#080a0f] text-slate-50">
       <div
-        className={`min-h-[calc(100vh-1px)] ${isWarmSurface
+        className={`min-h-[var(--mode-viewport-h,100dvh)] ${isWarmSurface
             ? "bg-[radial-gradient(circle_at_50%_0%,rgba(245,158,11,0.24),transparent_34%),radial-gradient(circle_at_50%_100%,rgba(120,53,15,0.22),transparent_40%),linear-gradient(180deg,rgba(14,165,233,0.035),transparent_36%)]"
             : "bg-[radial-gradient(circle_at_50%_0%,rgba(245,158,11,0.18),transparent_30%),linear-gradient(180deg,rgba(14,165,233,0.08),transparent_40%)]"
           }`}
       >
-        <div className={`drop-app-shell mx-auto flex min-h-[calc(100vh-1px)] max-w-7xl flex-col px-3 py-3 sm:px-5 sm:py-4${shellScrollable ? " drop-app-shell--scrollable" : ""}`}>
+        <div className={`drop-app-shell mx-auto flex min-h-[var(--mode-viewport-h,100dvh)] max-w-7xl flex-col px-3 py-3 sm:px-5 sm:py-4${shellScrollable ? " drop-app-shell--scrollable" : ""}`}>
           {state.status === "start" && showStats ? (
             <FretboardDropStats
               onBack={() => setShowStats(false)}
@@ -941,6 +950,7 @@ export function FretboardDropGame({
               stringSelection={state.stringSelection}
               practiceContext={state.practiceContext}
               onHome={goHome}
+              onDrillWeakSpots={(pool) => startFocusPractice(pool, result.runFormat, result.speedMode)}
               onBackToStats={() => {
                 const now = performance.now();
                 setShowQuickPeekNotes(false);
@@ -1086,11 +1096,11 @@ function DropStage({
   return (
     <div className={`drop-stage relative min-h-[430px] overflow-hidden rounded-lg border bg-slate-950/88 transition-colors duration-150 sm:min-h-[500px] lg:min-h-[56vh] ${cueClass}`}>
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(14,165,233,0.08),transparent_42%),radial-gradient(circle_at_18%_68%,rgba(245,158,11,0.05),transparent_34%),radial-gradient(circle_at_82%_62%,rgba(14,165,233,0.05),transparent_34%)]" />
-      <div className="absolute left-3 top-3 rounded-full border border-cyan-200/20 bg-cyan-200/10 px-3 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-cyan-100">
+      <div className="absolute left-3 top-3 rounded-full border border-cyan-200/20 bg-cyan-200/10 px-3 py-1 text-xs font-medium text-cyan-100">
         {stageCueText}
       </div>
       {combo >= 3 ? (
-        <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-amber-100/45 bg-amber-300/18 px-3 py-1 text-xs font-black text-amber-100 shadow-[0_0_22px_rgba(251,191,36,0.18)]">
+        <div className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-amber-100/45 bg-amber-300/18 px-3 py-1 text-xs font-semibold text-amber-100">
           <Zap className="h-3.5 w-3.5 fill-amber-200/45" />
           {combo} streak
         </div>
@@ -1126,9 +1136,9 @@ function StageCue({ cue }: { cue: DropStageCue }) {
   const Icon = cue.kind === "tier-up" ? Zap : cue.kind === "correct" ? Check : cue.kind === "wrong" ? X : null;
   const className =
     cue.kind === "tier-up"
-      ? "border-cyan-100/75 bg-cyan-300/18 text-cyan-50 shadow-[0_0_34px_rgba(103,232,249,0.2)]"
+      ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
       : cue.kind === "correct"
-        ? "border-amber-100/80 bg-amber-300/25 text-amber-50 shadow-[0_0_30px_rgba(251,191,36,0.18)]"
+        ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
         : cue.kind === "wrong"
           ? "border-red-200/55 bg-red-400/14 text-red-50"
           : "border-red-200/70 bg-red-400/18 text-red-50 shadow-[0_0_28px_rgba(248,113,113,0.14)]";
@@ -1150,7 +1160,7 @@ function HitBurst() {
       <span className="absolute left-1/2 top-2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-amber-100 shadow-[0_0_12px_rgba(254,243,199,0.8)]" />
       <span className="absolute right-5 top-7 h-1.5 w-1.5 rounded-full bg-cyan-100 shadow-[0_0_12px_rgba(165,243,252,0.7)]" />
       <span className="absolute bottom-7 left-5 h-1.5 w-1.5 rounded-full bg-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.7)]" />
-      <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-amber-100/45 bg-slate-950/72 px-2 py-0.5 text-xs font-black text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.18)]">
+      <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-amber-100/45 bg-slate-950/72 px-2 py-0.5 text-xs font-semibold text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.18)]">
         +1
       </span>
     </div>
@@ -1197,6 +1207,8 @@ function DropStartScreen({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const showSetupDetails = !isPhoneLandscape || detailsOpen;
 
+  const hasPracticeHistory = useMemo(() => readCellProgressRecordsSync().length > 0, []);
+
   function handleQuickPeekToggle() {
     if (isPhoneLandscape && !showQuickPeekNotes) {
       setDetailsOpen(true);
@@ -1207,12 +1219,8 @@ function DropStartScreen({
   return (
     <div className="drop-start-screen flex min-h-0 flex-1 items-center justify-center py-8">
       <div className="drop-start-panel w-full max-w-3xl text-center">
-        <p className="drop-start-eyebrow text-xs font-black uppercase tracking-[0.42em] text-cyan-200/75">{runFormat === "timed-trial" ? "60 second recall run" : "three-miss survival run"}</p>
-        <h1 className="drop-start-title mt-4 text-5xl font-black tracking-tight text-white sm:text-7xl">Fretboard Drop</h1>
-        {import.meta.env.DEV ? (
-          <p className="drop-dev-note mt-2 text-xs font-semibold text-slate-500">{DEV_BUILD_NOTE}</p>
-        ) : null}
-        <p className="drop-start-subtitle mx-auto mt-3 text-sm font-semibold text-slate-200 sm:text-base">
+        <h1 className="drop-start-title text-4xl font-extrabold text-white sm:text-5xl">Fretboard Drop</h1>
+        <p className="drop-start-subtitle mx-auto mt-3 max-w-md text-sm text-slate-400 sm:text-base">
           Read the note, find it on the fretboard, and answer before the pick reaches the line.
         </p>
         <StringPracticeSelector value={stringSelection} onChange={onStringSelectionChange} />
@@ -1226,7 +1234,7 @@ function DropStartScreen({
             type="button"
             onClick={() => setDetailsOpen((isOpen) => !isOpen)}
             aria-expanded={detailsOpen}
-            className="drop-start-details-toggle mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-cyan-200/30 px-4 text-sm font-black text-cyan-100 transition hover:border-cyan-100/70 hover:bg-cyan-200/10"
+            className="drop-start-details-toggle mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold border-white/12 text-slate-200 transition hover:border-white/30 hover:bg-white/[0.04] hover:text-white"
           >
             <Info className="h-4 w-4" />
             {detailsOpen ? "Hide details" : "Show details"}
@@ -1243,16 +1251,21 @@ function DropStartScreen({
             <StartFretboardPreview stringSelection={stringSelection} practiceContext={practiceContext} showNotes={showQuickPeekNotes} />
           </>
         ) : null}
-        <div className="drop-start-meta mt-7 flex flex-wrap items-center justify-center gap-3 text-sm font-semibold text-slate-300">
-          <span className="rounded-full border border-slate-700/80 px-4 py-2">{runFormat === "timed-trial" ? "60 seconds" : "3 lives"}</span>
-          <span className="rounded-full border border-slate-700/80 px-4 py-2">frets 0-11</span>
-          <span className="rounded-full border border-slate-700/80 px-4 py-2">{practiceLabel} best {bestScore}</span>
-        </div>
-        <div className="drop-start-actions mt-9 flex flex-wrap items-center justify-center gap-3">
+        <p className="drop-start-meta mt-7 text-sm font-medium text-slate-400">
+          {runFormat === "timed-trial" ? "60 seconds" : "3 lives"}
+          <span className="mx-2 text-slate-600" aria-hidden="true">·</span>
+          frets 0–11
+          <span className="mx-2 text-slate-600" aria-hidden="true">·</span>
+          {practiceLabel} best <span className="fd-numeric font-semibold text-amber-200">{bestScore}</span>
+        </p>
+        {hasPracticeHistory ? (
+          <p className="mt-2 text-xs text-slate-500">Adaptive: positions you miss or answer slowly come up more often.</p>
+        ) : null}
+        <div className="drop-start-actions mt-8 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={() => onStart()}
-            className="drop-start-primary inline-flex min-h-14 items-center justify-center gap-2 rounded-lg bg-amber-300 px-10 text-lg font-black text-slate-950 shadow-[0_0_34px_rgba(252,211,77,0.38)] transition hover:bg-amber-200"
+            className="drop-start-primary inline-flex min-h-14 items-center justify-center gap-2 rounded-lg bg-amber-300 px-10 text-lg font-bold text-slate-950 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.55)] transition hover:bg-amber-200"
           >
             <Zap className="h-5 w-5" />
             Start Run
@@ -1260,14 +1273,14 @@ function DropStartScreen({
           <button
             type="button"
             onClick={handleQuickPeekToggle}
-            className="drop-start-secondary inline-flex min-h-12 items-center justify-center rounded-lg border border-cyan-200/30 px-5 text-sm font-black text-cyan-100 transition hover:border-cyan-100/70 hover:bg-cyan-200/10"
+            className="drop-start-secondary inline-flex min-h-12 items-center justify-center rounded-lg border px-5 text-sm font-semibold border-white/12 text-slate-200 transition hover:border-white/30 hover:bg-white/[0.04] hover:text-white"
           >
             {showQuickPeekNotes ? "Hide Notes" : "Quick Peek Notes"}
           </button>
           <button
             type="button"
             onClick={onOpenStats}
-            className="drop-start-secondary inline-flex min-h-12 items-center justify-center rounded-lg border border-cyan-200/30 px-5 text-sm font-black text-cyan-100 transition hover:border-cyan-100/70 hover:bg-cyan-200/10"
+            className="drop-start-secondary inline-flex min-h-12 items-center justify-center rounded-lg border px-5 text-sm font-semibold border-white/12 text-slate-200 transition hover:border-white/30 hover:bg-white/[0.04] hover:text-white"
           >
             Stats
           </button>
@@ -1275,12 +1288,12 @@ function DropStartScreen({
             type="button"
             onClick={() => onNoteSoundChange(!noteSoundEnabled)}
             aria-pressed={noteSoundEnabled}
-            className={`drop-sound-toggle inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-black transition ${noteSoundEnabled
-                ? "border-amber-100/70 bg-amber-300/16 text-amber-100 shadow-[0_0_22px_rgba(251,191,36,0.12)]"
-                : "border-slate-700/80 bg-slate-950/40 text-slate-300 hover:border-amber-100/45 hover:text-amber-100"
+            className={`drop-sound-toggle inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium transition hover:bg-white/[0.05] ${noteSoundEnabled
+                ? "text-slate-300 hover:text-white"
+                : "text-slate-500 hover:text-slate-200"
               }`}
           >
-            <Volume2 className="h-4 w-4" />
+            {noteSoundEnabled ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
             Sound {noteSoundEnabled ? "On" : "Off"}
           </button>
         </div>
@@ -1333,7 +1346,7 @@ function StartFretboardPreview({
                 }}
               />
             ) : null}
-            <div className={`relative z-10 whitespace-nowrap pr-2 text-right text-xs font-black ${isSelected ? "text-cyan-50" : "text-amber-100/42"}`}>
+            <div className={`relative z-10 whitespace-nowrap pr-2 text-right text-xs font-semibold ${isSelected ? "text-cyan-50" : "text-amber-100/42"}`}>
               {getStringFocusLabel(stringIndex)}:
             </div>
             {frets.map((fret) => {
@@ -1429,17 +1442,17 @@ function DropGameHud({
           <button
             type="button"
             onClick={onHome}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-slate-200 hover:border-amber-300/70 hover:text-amber-100"
-            aria-label="Home"
-            title="Home"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-300 transition hover:border-white/30 hover:text-white"
+            aria-label="End run"
+            title="End run"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
           <HudStat label="Score" value={score} strong className="flex min-w-0 flex-1" />
           {runFormat === "survival" ? (
             <Lives value={lives} />
           ) : (
-            <div className="flex h-11 min-w-20 items-center justify-center gap-2 rounded-lg border border-cyan-200/25 bg-cyan-300/12 px-3 font-mono text-2xl font-black text-cyan-50" aria-label={`${seconds} seconds remaining`}>
+            <div className="flex h-11 min-w-20 items-center justify-center gap-2 rounded-lg border border-cyan-200/25 bg-cyan-300/12 px-3 fd-display fd-numeric text-2xl font-bold text-cyan-50" aria-label={`${seconds} seconds remaining`}>
               <Timer className="h-5 w-5 text-cyan-200" />
               {seconds}
             </div>
@@ -1461,9 +1474,9 @@ function DropGameHud({
           <div className="drop-game-hud-details flex flex-wrap items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-950/92 p-2 shadow-lg">
             <HudStat label="Combo" value={combo} />
             <HudStat label="Best" value={bestScore} icon={<Trophy className="h-4 w-4 text-amber-200" />} />
-            <div className="flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/70 px-3 text-xs font-black uppercase tracking-[0.14em] text-cyan-100">
+            <div className="flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg px-3 text-sm font-medium text-slate-400">
               <span>{focusSummary} · {runFormat === "survival" ? "Adaptive pace" : speedConfig.label}</span>
-              {runFormat === "timed-trial" && import.meta.env.DEV && targetDurationMs ? (
+              {runFormat === "timed-trial" && SHOW_DEBUG_HUD && targetDurationMs ? (
                 <span className="ml-3 border-l border-slate-700/80 pl-3 text-[10px] text-slate-500">Dev pacing: {targetDurationMs}ms</span>
               ) : null}
             </div>
@@ -1478,18 +1491,18 @@ function DropGameHud({
       <button
         type="button"
         onClick={onHome}
-        className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-700 text-slate-200 hover:border-amber-300/70 hover:text-amber-100"
-        aria-label="Home"
-        title="Home"
+        className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 text-slate-300 transition hover:border-white/30 hover:text-white"
+        aria-label="End run"
+        title="End run"
       >
-        <ArrowLeft className="h-5 w-5" />
+        <X className="h-5 w-5" aria-hidden="true" />
       </button>
       <HudStat label="Score" value={score} strong />
       <HudStat label="Combo" value={combo} />
       <HudStat label="Best" value={bestScore} icon={<Trophy className="h-4 w-4 text-amber-200" />} className="hidden sm:flex" />
-      <div className="hidden items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/70 px-3 text-xs font-black uppercase tracking-[0.14em] text-cyan-100 xl:flex">
+      <div className="hidden items-center justify-center rounded-lg px-3 text-sm font-medium text-slate-400 xl:flex">
         <span>{focusSummary} · {runFormat === "survival" ? "Adaptive pace" : speedConfig.label}</span>
-        {runFormat === "timed-trial" && import.meta.env.DEV && targetDurationMs ? (
+        {runFormat === "timed-trial" && SHOW_DEBUG_HUD && targetDurationMs ? (
           <span className="ml-3 border-l border-slate-700/80 pl-3 text-[10px] text-slate-500">Dev pacing: {targetDurationMs}ms</span>
         ) : null}
       </div>
@@ -1497,7 +1510,7 @@ function DropGameHud({
         {runFormat === "survival" ? (
           <Lives value={lives} />
         ) : (
-          <div className="flex h-11 min-w-24 items-center justify-center gap-2 rounded-lg border border-cyan-200/25 bg-cyan-300/12 px-3 font-mono text-2xl font-black text-cyan-50" aria-label={`${seconds} seconds remaining`}>
+          <div className="flex h-11 min-w-24 items-center justify-center gap-2 rounded-lg border border-cyan-200/25 bg-cyan-300/12 px-3 fd-display fd-numeric text-2xl font-bold text-cyan-50" aria-label={`${seconds} seconds remaining`}>
             <Timer className="h-5 w-5 text-cyan-200" />
             {seconds}
           </div>
@@ -1567,8 +1580,8 @@ function HudStat({
 }) {
   return (
     <div className={`${className} h-11 min-w-20 items-center justify-between gap-3 rounded-lg border border-slate-700/80 bg-slate-900/70 px-3`}>
-      <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">{label}</span>
-      <span className={`flex items-center gap-1 font-mono font-black text-white ${strong ? "text-2xl" : "text-xl"}`}>
+      <span className="text-xs font-medium text-slate-400">{label}</span>
+      <span className={`flex items-center gap-1 fd-display fd-numeric font-bold text-white ${strong ? "text-2xl" : "text-xl"}`}>
         {icon}
         {value}
       </span>
@@ -1598,7 +1611,7 @@ function StringPracticeSelector({
 
   return (
     <div className="drop-string-selector mx-auto mt-5 max-w-2xl">
-      <p className="drop-string-selector-heading text-xs font-black uppercase tracking-[0.24em] text-cyan-100/70">Practice Strings</p>
+      <p className="drop-string-selector-heading fd-field-label">Practice strings</p>
       <div className="drop-string-grid mt-2 flex flex-wrap justify-center gap-1.5">
         {DROP_STRING_FOCUS_OPTIONS.map((option) => {
           const isSelected = selected.includes(option.value);
@@ -1608,9 +1621,9 @@ function StringPracticeSelector({
               type="button"
               onClick={() => toggleString(option.value)}
               aria-pressed={isSelected}
-              className={`drop-string-button min-h-8 min-w-14 rounded-md border px-2.5 text-xs font-black transition ${isSelected
-                  ? "border-cyan-100 bg-cyan-200 text-slate-950 shadow-[0_0_22px_rgba(103,232,249,0.28)]"
-                  : "border-slate-700/80 bg-slate-950/60 text-slate-200 hover:border-cyan-200/70 hover:text-cyan-100"
+              className={`drop-string-button min-h-8 min-w-14 rounded-md border px-2.5 text-xs font-semibold transition ${isSelected
+                  ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+                  : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
                 }`}
             >
               {option.label}
@@ -1621,9 +1634,9 @@ function StringPracticeSelector({
           type="button"
           onClick={() => onChange(ALL_DROP_STRING_INDEXES)}
           aria-pressed={allSelected}
-          className={`drop-string-button min-h-8 min-w-14 rounded-md border px-2.5 text-xs font-black transition ${allSelected
-              ? "border-cyan-100 bg-cyan-200 text-slate-950 shadow-[0_0_22px_rgba(103,232,249,0.28)]"
-              : "border-slate-700/80 bg-slate-950/60 text-slate-200 hover:border-cyan-200/70 hover:text-cyan-100"
+          className={`drop-string-button min-h-8 min-w-14 rounded-md border px-2.5 text-xs font-semibold transition ${allSelected
+              ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+              : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
             }`}
         >
           All
@@ -1665,7 +1678,7 @@ function NoteFocusSelector({
 
   return (
     <div className="drop-note-focus mx-auto mt-5 max-w-2xl text-sm">
-      <p className="drop-note-focus-heading font-semibold text-slate-300">Practice notes:</p>
+      <p className="drop-note-focus-heading fd-field-label">Practice notes</p>
       <div className="drop-note-focus-grid mt-2 flex flex-wrap items-center justify-center gap-1.5">
         {CURRENT_DROP_NOTE_POOL.notes.map((note) => {
           const isSelected = selectedNotes.includes(note);
@@ -1676,9 +1689,9 @@ function NoteFocusSelector({
               onClick={() => toggleNote(note)}
               aria-pressed={isSelected}
               aria-label={`Practice note ${note}`}
-              className={`drop-note-button min-h-9 min-w-10 rounded-md border px-3 text-sm font-black transition ${isSelected
-                  ? "border-amber-100 bg-amber-200 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.2)]"
-                  : "border-slate-700/80 bg-slate-950/60 text-slate-300 hover:border-amber-100/60 hover:text-amber-100"
+              className={`drop-note-button min-h-9 min-w-10 rounded-md border px-3 text-sm font-semibold transition ${isSelected
+                  ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+                  : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
                 }`}
             >
               {note}
@@ -1690,9 +1703,9 @@ function NoteFocusSelector({
           onClick={() => commitNotes(CURRENT_DROP_NOTE_POOL.notes)}
           aria-pressed={allNotesSelected}
           aria-label="All practice notes"
-          className={`drop-note-button min-h-9 min-w-12 rounded-md border px-3 text-sm font-black transition ${allNotesSelected
-              ? "border-amber-100 bg-amber-200 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.2)]"
-              : "border-slate-700/80 bg-slate-950/60 text-slate-300 hover:border-amber-100/60 hover:text-amber-100"
+          className={`drop-note-button min-h-9 min-w-12 rounded-md border px-3 text-sm font-semibold transition ${allNotesSelected
+              ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+              : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
             }`}
         >
           All
@@ -1711,7 +1724,7 @@ function SpeedModeSelector({
 }) {
   return (
     <div className="drop-speed-selector mx-auto mt-5 max-w-2xl">
-      <p className="drop-speed-heading text-xs font-black uppercase tracking-[0.24em] text-cyan-100/70">Pick Speed</p>
+      <p className="drop-speed-heading fd-field-label">Pick speed</p>
       <div className="drop-speed-grid mt-2 grid gap-2 sm:grid-cols-3">
         {DROP_SPEED_MODE_CONFIGS.map((config) => {
           const isSelected = value === config.id;
@@ -1722,15 +1735,15 @@ function SpeedModeSelector({
               onClick={() => onChange(config.id)}
               aria-pressed={isSelected}
               className={`drop-speed-button min-h-20 rounded-lg border px-3 py-2 text-left transition ${isSelected
-                  ? "border-amber-100 bg-amber-200 text-slate-950 shadow-[0_0_22px_rgba(251,191,36,0.22)]"
-                  : "border-slate-700/80 bg-slate-950/60 text-slate-200 hover:border-amber-100/55 hover:text-amber-100"
+                  ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+                  : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
                 }`}
             >
-              <span className="block text-sm font-black">{config.label}</span>
-              <span className={`mt-1 block text-xs font-semibold leading-snug ${isSelected ? "text-slate-800" : "text-slate-400"}`}>
+              <span className="block text-sm font-semibold">{config.label}</span>
+              <span className={`mt-1 block text-xs font-semibold leading-snug ${isSelected ? "text-amber-100/75" : "text-slate-400"}`}>
                 {config.description}
               </span>
-              <span className={`mt-1 block font-mono text-[10px] font-black uppercase tracking-[0.14em] ${isSelected ? "text-slate-700" : "text-cyan-100/62"}`}>
+              <span className={`fd-numeric mt-1.5 block text-xs font-medium ${isSelected ? "text-amber-200/70" : "text-slate-500"}`}>
                 about {(config.targetDurationMs / 1000).toFixed(config.targetDurationMs % 1000 === 0 ? 0 : 1)}s
               </span>
             </button>
@@ -1755,7 +1768,7 @@ function RunFormatSelector({
 
   return (
     <div className="drop-run-format-selector mx-auto mt-5 max-w-2xl">
-      <p className="text-xs font-black uppercase tracking-[0.24em] text-cyan-100/70">Run Type</p>
+      <p className="fd-field-label">Run type</p>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         {options.map((option) => {
           const isSelected = value === option.id;
@@ -1767,12 +1780,12 @@ function RunFormatSelector({
               aria-pressed={isSelected}
               className={`min-h-20 rounded-lg border px-3 py-2 text-left transition ${
                 isSelected
-                  ? "border-cyan-100 bg-cyan-200 text-slate-950 shadow-[0_0_22px_rgba(103,232,249,0.22)]"
-                  : "border-slate-700/80 bg-slate-950/60 text-slate-200 hover:border-cyan-200/70 hover:text-cyan-100"
+                  ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+                  : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
               }`}
             >
-              <span className="block text-sm font-black">{option.label}</span>
-              <span className={`mt-1 block text-xs font-semibold leading-snug ${isSelected ? "text-slate-800" : "text-slate-400"}`}>{option.description}</span>
+              <span className="block text-sm font-semibold">{option.label}</span>
+              <span className={`mt-1 block text-xs font-semibold leading-snug ${isSelected ? "text-amber-100/75" : "text-slate-400"}`}>{option.description}</span>
             </button>
           );
         })}
@@ -1963,7 +1976,7 @@ function DropGameFretboard({
                 />
               ) : null}
               <div
-                className={`relative z-10 pr-2 text-right text-xs font-black tabular-nums ${isActiveTargetString ? "text-white" : isSelectedInactiveString ? "text-cyan-100/70" : "text-amber-100/34"
+                className={`relative z-10 pr-2 text-right text-xs font-semibold tabular-nums ${isActiveTargetString ? "text-white" : isSelectedInactiveString ? "text-cyan-100/70" : "text-amber-100/34"
                   }`}
               >
                 {stringIndex + 1}
@@ -2023,7 +2036,7 @@ function MissReveal({ reveal }: { reveal: DropMissReveal }) {
       aria-label={`Miss reveal ${reveal.note} on string ${reveal.stringIndex + 1}, ${reveal.fret === 0 ? "open string" : `fret ${reveal.fret}`}`}
       data-testid="miss-reveal"
     >
-      <span className="relative z-10 flex h-7 min-w-7 items-center justify-center rounded-full border border-amber-50 bg-amber-200 px-1 font-mono text-sm font-black leading-none text-[#3b2415] shadow-[0_0_16px_rgba(254,243,199,0.58)]">
+      <span className="relative z-10 flex h-7 min-w-7 items-center justify-center rounded-full border border-amber-50 bg-amber-200 px-1 font-mono text-sm font-semibold leading-none text-[#3b2415] shadow-[0_0_16px_rgba(254,243,199,0.58)]">
         {reveal.note}
       </span>
     </span>
@@ -2093,6 +2106,7 @@ function DropGameResults({
   onHome,
   onBackToStats,
   onTryAgain,
+  onDrillWeakSpots,
 }: {
   result: DropGameResult;
   bestScore: number;
@@ -2102,6 +2116,7 @@ function DropGameResults({
   onHome: () => void;
   onBackToStats: () => void;
   onTryAgain: () => void;
+  onDrillWeakSpots: (pool: readonly DropFocusPoolCell[]) => void;
 }) {
   const displayBest = Math.max(bestScore, result.score);
   const displayBestFluency = Math.max(bestFluencyScore, result.fluencyScore);
@@ -2126,29 +2141,30 @@ function DropGameResults({
     return (
       <div className="drop-results-screen flex flex-1 items-center justify-center py-8">
         <div className="drop-results-panel w-full max-w-2xl text-center">
-          <p className="drop-results-eyebrow text-sm font-black uppercase tracking-[0.42em] text-red-200/80">Game Over</p>
-          <h1 className="drop-results-score mt-5 text-6xl font-black tracking-tight text-white drop-shadow-[0_0_28px_rgba(252,211,77,0.2)] sm:text-8xl">
-            Score: {result.score}
-          </h1>
+          <h1 className="drop-results-eyebrow text-2xl font-bold text-rose-200">Game Over</h1>
+          <p className="drop-results-score fd-display fd-numeric mt-3 text-7xl font-extrabold text-white sm:text-8xl" aria-label={`Score ${result.score}`}>
+            {result.score}
+          </p>
           {result.isNewPersonalBest ? (
-            <div className="drop-results-best mx-auto mt-5 inline-flex items-center gap-2 rounded-full border border-amber-100/55 bg-amber-300/18 px-4 py-2 text-sm font-black uppercase tracking-[0.14em] text-amber-100 shadow-[0_0_28px_rgba(252,211,77,0.18)]">
-              <Trophy className="h-4 w-4" />
-              New Best: {result.score}
-            </div>
+            <p className="drop-results-best mx-auto mt-4 inline-flex items-center gap-2 rounded-full border border-amber-200/40 bg-amber-300/10 px-3.5 py-1.5 text-sm font-semibold text-amber-100">
+              <Trophy className="h-4 w-4" aria-hidden="true" />
+              New best: {result.score}
+            </p>
           ) : (
-            <p className="drop-results-best mt-5 text-lg font-semibold text-slate-300">Best: {displayBest}</p>
+            <p className="drop-results-best mt-4 text-base font-medium text-slate-400">Best: {displayBest}</p>
           )}
-          <div className="mx-auto mt-7 flex max-w-sm justify-center gap-3 text-left">
-            <ResultStat label="Best Streak" value={result.bestStreak} />
+          <div className="drop-results-stats mx-auto mt-8 flex max-w-sm justify-center divide-x divide-white/[0.08] rounded-xl border border-white/[0.08] text-left">
+            <ResultStat label="Best streak" value={result.bestStreak} />
             {result.fastestSurvivalResponseMs !== null ? (
               <ResultStat label="Fastest Answer" value={`${(result.fastestSurvivalResponseMs / 1_000).toFixed(2)}s`} tone="gold" />
             ) : null}
           </div>
+          <WeakSpotsPanel stringSelection={stringSelection} practiceContext={practiceContext} onDrill={onDrillWeakSpots} />
           <div className="drop-results-actions mt-10 flex flex-wrap justify-center gap-3">
             <button
               type="button"
               onClick={() => onTryAgain()}
-              className="drop-results-primary inline-flex min-h-16 items-center justify-center gap-2 rounded-lg bg-amber-300 px-11 text-xl font-black text-slate-950 shadow-[0_0_42px_rgba(252,211,77,0.45)] transition hover:bg-amber-200 hover:shadow-[0_0_52px_rgba(252,211,77,0.55)]"
+              className="drop-results-primary inline-flex min-h-16 items-center justify-center gap-2 rounded-lg bg-amber-300 px-9 text-lg font-bold text-slate-950 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.55)] transition hover:bg-amber-200"
             >
               <RotateCcw className="h-5 w-5" />
               Play Again
@@ -2156,10 +2172,10 @@ function DropGameResults({
             <button
               type="button"
               onClick={isFocusRun ? onBackToStats : onHome}
-              className="drop-results-secondary inline-flex min-h-14 items-center justify-center gap-2 rounded-lg border border-slate-700/80 px-6 text-base font-bold text-slate-300 hover:border-amber-200/55 hover:text-amber-100"
+              className="drop-results-secondary inline-flex min-h-14 items-center justify-center gap-2 rounded-lg border border-white/12 px-6 text-base font-semibold text-slate-200 transition hover:border-white/30 hover:bg-white/[0.04] hover:text-white"
             >
-              <ArrowLeft className="h-5 w-5" />
-              {isFocusRun ? "Back to Stats" : "Home"}
+              <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+              {isFocusRun ? "Back to Stats" : "Change setup"}
             </button>
           </div>
         </div>
@@ -2170,39 +2186,47 @@ function DropGameResults({
   return (
     <div className="drop-results-screen flex flex-1 items-center justify-center py-8">
       <div className="drop-results-panel w-full max-w-2xl text-center">
-        <p className="drop-results-eyebrow text-xs font-black uppercase tracking-[0.42em] text-amber-100/72">run complete</p>
-        <h1 className="drop-results-score mt-4 text-6xl font-black tracking-tight text-white drop-shadow-[0_0_28px_rgba(252,211,77,0.2)] sm:text-8xl">{result.fluencyScore}</h1>
-        <p className="drop-results-score-label mt-2 text-lg font-semibold text-amber-50/82">Fluency Score / 1000</p>
-        <p className="mt-1 text-sm font-black uppercase tracking-[0.18em] text-cyan-100/80">{fluencyScoreLabel}</p>
-        {result.isNewFluencyBest ? (
-          <div className="drop-results-best mx-auto mt-4 inline-flex items-center gap-2 rounded-full border border-amber-100/55 bg-amber-300/18 px-4 py-2 text-sm font-black uppercase tracking-[0.14em] text-amber-100 shadow-[0_0_28px_rgba(252,211,77,0.18)]">
-            <Trophy className="h-4 w-4" />
-            New best Fluency
-          </div>
-        ) : (
-          <p className="drop-results-best mt-4 text-base font-semibold text-slate-300">Best Fluency {displayBestFluency}</p>
-        )}
-        <p className="mt-2 text-xs font-semibold text-slate-400">Timed Trial · {selectionLabel} · {speedConfig.label} · raw best {displayBest}</p>
+        <h1 className="drop-results-eyebrow sr-only">run complete</h1>
+        <p className="drop-results-score-label text-sm font-medium text-slate-400">Fluency score</p>
+        <p className="drop-results-score fd-display fd-numeric mt-1 text-7xl font-extrabold text-white sm:text-8xl">
+          {result.fluencyScore}
+          <span className="ml-1 align-baseline text-2xl font-bold text-slate-500 sm:text-3xl">/1000</span>
+        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm">
+          <span className="font-semibold text-cyan-200">{fluencyScoreLabel}</span>
+          <span className="h-1 w-1 rounded-full bg-slate-600" aria-hidden="true" />
+          {result.isNewFluencyBest ? (
+            <span className="drop-results-best inline-flex items-center gap-1.5 rounded-full border border-amber-200/40 bg-amber-300/10 px-3 py-1 font-semibold text-amber-100">
+              <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+              New best fluency
+            </span>
+          ) : (
+            <span className="drop-results-best font-medium text-slate-400">Best Fluency {displayBestFluency}</span>
+          )}
+        </div>
         {isFocusRun ? (
-          <div className="mx-auto mt-3 max-w-md rounded-lg border border-amber-200/20 bg-amber-300/8 px-4 py-3 text-sm font-semibold text-amber-50/82">
-            <span className="font-black uppercase tracking-[0.14em] text-amber-100">Focus Practice</span>
-            <span className="ml-2 text-slate-300">{result.focusPoolSize} pool cell{result.focusPoolSize === 1 ? "" : "s"} practiced</span>
-          </div>
+          <p className="mx-auto mt-4 max-w-md text-sm font-medium text-amber-100/85">
+            Focus Practice · {result.focusPoolSize} weak cell{result.focusPoolSize === 1 ? "" : "s"} drilled
+          </p>
         ) : null}
-        <p className="drop-results-suggestion mx-auto mt-4 max-w-md text-base font-semibold text-slate-300">{motivationMessage}</p>
+        <p className="drop-results-suggestion mx-auto mt-5 max-w-md text-base font-medium text-slate-200">{motivationMessage}</p>
         <ResultsTrendStrip trend={result.trend} />
-        <div className="drop-results-stats mx-auto mt-8 grid max-w-lg grid-cols-2 gap-3 text-left sm:grid-cols-5">
+        <div className="drop-results-stats mx-auto mt-8 grid max-w-xl grid-cols-3 divide-white/[0.08] rounded-xl border border-white/[0.08] text-left sm:grid-cols-5 sm:divide-x">
           <ResultStat label="Notes found" value={result.score} tone="gold" />
           <ResultStat label="Accuracy" value={`${result.accuracy}%`} tone="muted" />
           <ResultStat label="Wrong Taps" value={result.wrong} tone="muted" />
           <ResultStat label="Misses" value={result.misses} tone="muted" />
-          <ResultStat label="Best Streak" value={result.bestStreak} />
+          <ResultStat label="Best streak" value={result.bestStreak} />
         </div>
-        <div className="drop-results-actions mt-10 flex flex-wrap justify-center gap-3">
+        <p className="mt-4 text-xs font-medium text-slate-500">Timed Trial · {selectionLabel} · {speedConfig.label} · raw best {displayBest}</p>
+        {isFocusRun ? null : (
+          <WeakSpotsPanel stringSelection={stringSelection} practiceContext={practiceContext} onDrill={onDrillWeakSpots} />
+        )}
+        <div className="drop-results-actions mt-8 flex flex-wrap justify-center gap-3">
           <button
             type="button"
             onClick={() => onTryAgain()}
-            className="drop-results-primary inline-flex min-h-16 items-center justify-center gap-2 rounded-lg bg-amber-300 px-11 text-xl font-black text-slate-950 shadow-[0_0_42px_rgba(252,211,77,0.45)] transition hover:bg-amber-200 hover:shadow-[0_0_52px_rgba(252,211,77,0.55)]"
+            className="drop-results-primary inline-flex min-h-16 items-center justify-center gap-2 rounded-lg bg-amber-300 px-9 text-lg font-bold text-slate-950 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.55)] transition hover:bg-amber-200"
           >
             <RotateCcw className="h-5 w-5" />
             {isFocusRun ? "Practice Again" : "Play Again"}
@@ -2210,14 +2234,95 @@ function DropGameResults({
           <button
             type="button"
             onClick={isFocusRun ? onBackToStats : onHome}
-            className="drop-results-secondary inline-flex min-h-14 items-center justify-center gap-2 rounded-lg border border-slate-700/80 px-6 text-base font-bold text-slate-300 hover:border-amber-200/55 hover:text-amber-100"
+            className="drop-results-secondary inline-flex min-h-14 items-center justify-center gap-2 rounded-lg border border-white/12 px-6 text-base font-semibold text-slate-200 transition hover:border-white/30 hover:bg-white/[0.04] hover:text-white"
           >
-            <ArrowLeft className="h-5 w-5" />
-            {isFocusRun ? "Back to Stats" : "Home"}
+            <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+            {isFocusRun ? "Back to Stats" : "Change setup"}
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+function formatCellPosition(stringIndex: number, fret: number): string {
+  const stringLabel = getStringFocusLabel(stringIndex as DropStringIndex);
+  return `${stringLabel} string, ${fret === 0 ? "open" : `fret ${fret}`}`;
+}
+
+/**
+ * Closes the learning loop on the results screen: the weakest positions in
+ * this run's scope, why they are weak, and a one-tap drill.
+ */
+function WeakSpotsPanel({
+  stringSelection,
+  practiceContext,
+  onDrill,
+}: {
+  stringSelection: DropStringSelection;
+  practiceContext: DropPracticeContext;
+  onDrill: (pool: readonly DropFocusPoolCell[]) => void;
+}) {
+  const [spots, setSpots] = useState<WeakSpot[] | null>(null);
+  const strings = normalizeStringSelection(stringSelection);
+  const notes = getSelectedPracticeNotes(practiceContext);
+  const scopeKey = `${strings.join(",")}|${notes.join(",")}`;
+
+  useEffect(() => {
+    let isCurrent = true;
+    void flushCellProgressWrites().then(() => {
+      if (isCurrent) setSpots(getWeakSpots(readCellProgressRecordsSync(), { strings, notes }));
+    });
+    return () => {
+      isCurrent = false;
+    };
+    // scopeKey captures strings + notes; the arrays themselves are rebuilt every render.
+  }, [scopeKey]);
+
+  if (!spots || spots.length === 0) return null;
+
+  const pool: DropFocusPoolCell[] = spots.map((spot) => ({
+    cellId: spot.cellId,
+    note: spot.note as Note,
+    stringIndex: spot.stringIndex as DropStringIndex,
+    fret: spot.fret,
+    fluencyScore: spot.fluencyScore ?? 0,
+  }));
+
+  return (
+    <section className="drop-weak-spots mx-auto mt-9 w-full max-w-xl text-left" aria-labelledby="weak-spots-heading">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="weak-spots-heading" className="text-base font-semibold text-white">Where you&rsquo;re losing time</h2>
+        <p className="text-xs text-slate-500">Your next run will serve these more often</p>
+      </div>
+      <ul className="mt-3 divide-y divide-white/[0.07] rounded-xl border border-white/[0.08] bg-white/[0.02]">
+        {spots.map((spot) => (
+          <li key={spot.cellId} className="flex items-center gap-4 px-4 py-3">
+            <span className="fd-display grid h-9 w-9 shrink-0 place-items-center rounded-full bg-amber-300/12 text-base font-bold text-amber-100 ring-1 ring-amber-200/25">
+              {spot.note}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium text-slate-100">{formatCellPosition(spot.stringIndex, spot.fret)}</span>
+              <span className="block truncate text-xs text-slate-400">
+                {spot.accuracy}% over {spot.attempts} {spot.attempts === 1 ? "try" : "tries"}
+                {spot.mostConfusedWith ? ` · often mistaken for ${spot.mostConfusedWith}` : ""}
+              </span>
+            </span>
+            <span className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
+              <span className="block h-full rounded-full bg-rose-300/80" style={{ width: `${Math.round(Math.min(1, spot.need) * 100)}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={() => onDrill(pool)}
+        className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg px-1 text-sm font-semibold text-amber-200 transition hover:text-amber-100"
+      >
+        <Zap className="h-4 w-4" aria-hidden="true" />
+        Drill {spots.length === 1 ? "this spot" : `these ${spots.length} spots`}
+      </button>
+    </section>
   );
 }
 
@@ -2237,7 +2342,7 @@ function ResultsTrendStrip({ trend }: { trend: DropRunTrend }) {
 
   return (
     <div
-      className="drop-results-trend mx-auto mt-5 flex max-w-md items-center justify-between gap-4 rounded-full border border-cyan-200/18 bg-slate-950/42 px-4 py-2 text-xs font-black text-slate-300"
+      className="drop-results-trend mx-auto mt-5 flex max-w-md items-center justify-between gap-4 rounded-full border border-cyan-200/18 bg-slate-950/42 px-4 py-2 text-xs font-semibold text-slate-300"
       role="img"
       aria-label={trend.accessibleLabel}
       title={trend.accessibleLabel}
@@ -2269,18 +2374,12 @@ function ResultStat({
   value: number | string;
   tone?: "default" | "gold" | "muted";
 }) {
-  const toneClass =
-    tone === "gold"
-      ? "border-amber-200/30 bg-amber-300/10"
-      : tone === "muted"
-        ? "border-slate-700/55 bg-slate-900/48"
-        : "border-slate-700/80 bg-slate-900/70";
-  const valueClass = tone === "gold" ? "text-amber-100" : tone === "muted" ? "text-slate-200" : "text-white";
+  const valueClass = tone === "gold" ? "text-amber-200" : tone === "muted" ? "text-slate-200" : "text-white";
 
   return (
-    <div className={`drop-result-stat rounded-lg border p-4 ${toneClass}`}>
-      <p className="drop-result-stat-label text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">{label}</p>
-      <p className={`drop-result-stat-value mt-1 font-mono text-2xl font-black ${valueClass}`}>{value}</p>
+    <div className="drop-result-stat min-w-0 px-4 py-3">
+      <p className="drop-result-stat-label truncate text-xs font-medium text-slate-400">{label}</p>
+      <p className={`drop-result-stat-value fd-display fd-numeric mt-0.5 text-2xl font-bold ${valueClass}`}>{value}</p>
     </div>
   );
 }

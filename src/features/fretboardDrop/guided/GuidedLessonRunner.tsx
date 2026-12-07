@@ -469,8 +469,8 @@ export function GuidedLessonRunner({
   }
 
   return (
-    <div className="min-h-[calc(100vh-1px)] bg-[#080a0f] text-slate-50">
-      <div className="guided-run-shell mx-auto flex min-h-[calc(100vh-1px)] max-w-7xl flex-col gap-3 px-3 py-3 sm:px-5 sm:py-4">
+    <div className="min-h-[var(--mode-viewport-h,100dvh)] bg-[#080a0f] text-slate-50">
+      <div className="guided-run-shell mx-auto flex min-h-[var(--mode-viewport-h,100dvh)] max-w-7xl flex-col gap-3 px-3 py-3 sm:px-5 sm:py-4">
         <GuidedRunHud
           progressView={progressView}
           targetNumber={Math.min(activeIndex + 1, sequence.length)}
@@ -531,12 +531,12 @@ function GuidedRunHud({
         <button
           type="button"
           onClick={onReturnToIntro}
-          className="flex h-11 items-center justify-center rounded-lg border border-slate-700 px-3 text-sm font-black text-slate-200 hover:border-amber-300/70 hover:text-amber-100"
+          className="flex h-11 items-center justify-center rounded-lg border border-slate-700 px-3 text-sm font-semibold text-slate-200 hover:border-amber-300/70 hover:text-amber-100"
         >
           Back
         </button>
         <div className="min-w-0 text-center">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-cyan-100/70">{progressView.locationLabel}</p>
+          <p className="text-xs font-medium text-cyan-100/70">{progressView.locationLabel}</p>
           <p className="truncate text-lg font-black text-white">{progressView.actionTitle}</p>
         </div>
         <div className="flex h-11 min-w-24 items-center justify-center rounded-lg border border-amber-100/28 bg-amber-300/12 px-3 font-mono text-xl font-black text-amber-50">
@@ -551,7 +551,7 @@ function GuidedRunHud({
           totalCount={progressView.totalCount}
         />
         {progressView.hudHintLabel ? (
-          <span className="shrink-0 text-[10px] font-black uppercase tracking-[0.14em] text-cyan-100/65">
+          <span className="shrink-0 text-xs font-medium text-cyan-100/65">
             {progressView.hudHintLabel}
           </span>
         ) : null}
@@ -583,16 +583,15 @@ function GuidedStage({
   return (
     <div className="drop-stage relative min-h-[360px] overflow-hidden rounded-lg border border-cyan-200/20 bg-[linear-gradient(180deg,rgba(8,13,26,0.98),rgba(28,17,29,0.94)_58%,rgba(60,24,24,0.88))] shadow-[inset_0_-80px_120px_rgba(248,113,113,0.12),0_0_38px_rgba(14,165,233,0.08)]">
       <div className="absolute inset-x-0 top-[85%] z-0 h-1 bg-red-400 shadow-[0_0_28px_rgba(248,113,113,0.72)]" />
-      <p className="absolute left-1/2 top-[76%] z-0 -translate-x-1/2 text-xs font-black uppercase tracking-[0.42em] text-red-50/86">hit zone</p>
+      <p className="absolute left-1/2 top-[76%] z-0 -translate-x-1/2 text-xs font-medium text-rose-100/70">Hit zone</p>
       <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(148,163,184,0.12)_1px,transparent_1px),linear-gradient(180deg,rgba(148,163,184,0.08)_1px,transparent_1px)] bg-[length:25%_100%,100%_25%] opacity-45" />
       {phase === "preview" || phase === "countdown" ? (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center px-4 text-center">
-          <p className="text-xs font-black uppercase tracking-[0.34em] text-amber-100/70">guided preview</p>
-          <h2 className="mt-3 text-4xl font-black text-white">{getGuidedPreviewHeading(step)}</h2>
+          <h2 className="fd-display text-4xl font-extrabold text-white">{getGuidedPreviewHeading(step)}</h2>
           <p className="mt-3 max-w-lg text-base font-semibold text-slate-200">{getGuidedPreviewCopy(step)}</p>
           {phase === "countdown" ? (
             <p
-              className="mt-6 font-mono text-7xl font-black text-amber-200 drop-shadow-[0_0_28px_rgba(251,191,36,0.38)]"
+              className="mt-6 font-mono text-7xl font-black text-amber-200"
               data-testid="guided-countdown"
             >
               {countdown}
@@ -607,7 +606,7 @@ function GuidedStage({
         </div>
       ) : null}
       {feedback ? (
-        <div className={`pointer-events-none absolute left-1/2 top-[28%] z-30 -translate-x-1/2 rounded-full px-4 py-2 text-sm font-black shadow-[0_0_22px_rgba(251,191,36,0.18)] ${
+        <div className={`pointer-events-none absolute left-1/2 top-[28%] z-30 -translate-x-1/2 rounded-full px-4 py-2 text-sm font-semibold shadow-[0_0_22px_rgba(251,191,36,0.18)] ${
           feedback === "try-again"
             ? "border border-rose-200/42 bg-rose-950/70 text-rose-100"
             : "border border-amber-100/40 bg-slate-950/74 text-amber-100"
@@ -700,7 +699,7 @@ function GuidedFretboard({
                   }}
                 />
               ) : null}
-              <div className={`relative z-10 pr-2 text-right text-xs font-black ${isActive ? "text-white" : "text-amber-100/40"}`}>
+              <div className={`relative z-10 pr-2 text-right text-xs font-semibold ${isActive ? "text-white" : "text-amber-100/40"}`}>
                 {stringIndex + 1}
               </div>
               {frets.map((fret) => {
@@ -729,13 +728,13 @@ function GuidedFretboard({
                       }}
                     />
                     {previewCell ? (
-                      <span className="pointer-events-none absolute left-1/2 top-1/2 z-10 flex h-7 min-w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-amber-50 bg-amber-200 px-1 font-mono text-sm font-black leading-none text-[#3b2415] shadow-[0_0_16px_rgba(254,243,199,0.52)]">
+                      <span className="pointer-events-none absolute left-1/2 top-1/2 z-10 flex h-7 min-w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-amber-50 bg-amber-200 px-1 font-mono text-sm font-semibold leading-none text-[#3b2415] shadow-[0_0_16px_rgba(254,243,199,0.52)]">
                         {previewCell.note}
                       </span>
                     ) : null}
                     {isAnchorCell ? (
                       <span
-                        className="pointer-events-none absolute left-1/2 top-1/2 z-10 flex h-6 min-w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-cyan-100/42 bg-cyan-100/10 px-1 font-mono text-xs font-black leading-none text-cyan-50/72 shadow-[0_0_12px_rgba(125,211,252,0.16)]"
+                        className="pointer-events-none absolute left-1/2 top-1/2 z-10 flex h-6 min-w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-cyan-100/42 bg-cyan-100/10 px-1 font-mono text-xs font-semibold leading-none text-cyan-50/72 shadow-[0_0_12px_rgba(125,211,252,0.16)]"
                         data-testid="guided-anchor-cell"
                         aria-label={`${anchorCell.note} anchor on ${getStringFocusLabel(anchorCell.stringIndex)}`}
                       >
@@ -747,7 +746,7 @@ function GuidedFretboard({
                         className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md border border-amber-100/90 bg-amber-200/24 shadow-[0_0_20px_rgba(251,191,36,0.36),inset_0_0_16px_rgba(253,230,138,0.24)]"
                         data-testid="guided-correction-cell"
                       >
-                        <span className="relative z-10 flex h-7 min-w-7 items-center justify-center rounded-full border border-amber-50 bg-amber-200 px-1 font-mono text-sm font-black leading-none text-[#3b2415]">
+                        <span className="relative z-10 flex h-7 min-w-7 items-center justify-center rounded-full border border-amber-50 bg-amber-200 px-1 font-mono text-sm font-semibold leading-none text-[#3b2415]">
                           {correction.target.note}
                         </span>
                       </span>
@@ -788,18 +787,17 @@ function GuidedDevTestResults({
 }) {
   const copy = getGuidedResultsCopy(step, result, []);
   return (
-    <div className="min-h-[calc(100vh-1px)] bg-[#080a0f] px-4 py-6 text-slate-50">
-      <main className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-3xl items-center justify-center">
+    <div className="min-h-[var(--mode-viewport-h,100dvh)] bg-[#080a0f] px-4 py-6 text-slate-50">
+      <main className="mx-auto flex min-h-[calc(var(--mode-viewport-h,100dvh)-3rem)] max-w-3xl items-center justify-center">
         <section className="w-full rounded-2xl border border-cyan-100/12 bg-[radial-gradient(circle_at_50%_0%,rgba(251,191,36,0.16),transparent_38%),rgba(15,23,42,0.66)] p-5 text-center shadow-[0_28px_90px_rgba(0,0,0,0.36)] sm:p-8">
-          <p className="text-xs font-black uppercase tracking-[0.38em] text-amber-200/74">development test</p>
-          <h1 className="mt-4 text-6xl font-black tracking-tight text-white sm:text-8xl">{result.guidedFluency}</h1>
-          <p className="mt-2 text-lg font-semibold text-amber-50/82">Fluency</p>
+          <p className="text-sm font-medium text-amber-200/80">development test · Fluency</p>
+          <h1 className="fd-numeric mt-1 text-7xl font-extrabold text-white sm:text-8xl">{result.guidedFluency}</h1>
           {showFluencyExplanation ? (
             <p className="mx-auto mt-2 max-w-md text-sm font-semibold text-slate-400">Fluency reflects your accuracy and speed.</p>
           ) : null}
           <h2 className="mt-6 text-3xl font-black tracking-tight text-white">{copy.heading}</h2>
           <p className="mx-auto mt-3 max-w-lg text-base font-semibold text-slate-300">{copy.body}</p>
-          <p className="mx-auto mt-5 rounded-full border border-cyan-100/16 bg-slate-950/44 px-4 py-2 text-sm font-black text-amber-100">
+          <p className="mx-auto mt-5 rounded-full border border-cyan-100/16 bg-slate-950/44 px-4 py-2 text-sm font-semibold text-amber-100">
             {step.partLabel} · {step.title}
           </p>
           <div className="mx-auto mt-6 grid max-w-md grid-cols-3 gap-2 text-left">
@@ -811,21 +809,21 @@ function GuidedDevTestResults({
             <button
               type="button"
               onClick={onTestAgain}
-              className="inline-flex min-h-12 items-center justify-center rounded-lg bg-amber-300 px-7 text-base font-black text-slate-950 shadow-[0_0_30px_rgba(252,211,77,0.26)] transition hover:bg-amber-200"
+              className="inline-flex min-h-12 items-center justify-center rounded-lg bg-amber-300 px-7 text-base font-bold text-slate-950 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.55)] transition hover:bg-amber-200"
             >
               Test this step again
             </button>
             <button
               type="button"
               onClick={onChooseAnotherStep}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-600 px-6 text-sm font-black text-slate-200 transition hover:border-amber-200/40 hover:text-amber-100"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-600 px-6 text-sm font-semibold text-slate-200 transition hover:border-amber-200/40 hover:text-amber-100"
             >
               Choose another step
             </button>
             <button
               type="button"
               onClick={onExitTestMode}
-              className="text-sm font-black text-cyan-100/72 underline decoration-cyan-100/24 underline-offset-4 transition hover:text-cyan-50 hover:decoration-cyan-100/70"
+              className="text-sm font-semibold text-slate-400 underline decoration-slate-500/40 underline-offset-4 transition hover:text-white hover:decoration-white/60"
             >
               Exit test mode
             </button>
@@ -857,19 +855,18 @@ function GuidedResults({
   const copy = getGuidedResultsCopy(step, result, completedStepIds);
   const displayProgressView = buildGuidedProgressView(step, completedStepIds, { isReturning: true });
   return (
-    <div className="min-h-[calc(100vh-1px)] bg-[#080a0f] px-4 py-6 text-slate-50">
-      <main className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-3xl items-center justify-center">
+    <div className="min-h-[var(--mode-viewport-h,100dvh)] bg-[#080a0f] px-4 py-6 text-slate-50">
+      <main className="mx-auto flex min-h-[calc(var(--mode-viewport-h,100dvh)-3rem)] max-w-3xl items-center justify-center">
         <section className="w-full rounded-2xl border border-cyan-100/12 bg-[radial-gradient(circle_at_50%_0%,rgba(251,191,36,0.16),transparent_38%),rgba(15,23,42,0.66)] p-5 text-center shadow-[0_28px_90px_rgba(0,0,0,0.36)] sm:p-8">
-          <p className="text-xs font-black uppercase tracking-[0.38em] text-cyan-200/74">guided result</p>
-          <h1 className="mt-4 text-6xl font-black tracking-tight text-white sm:text-8xl">{result.guidedFluency}</h1>
-          <p className="mt-2 text-lg font-semibold text-amber-50/82">Fluency</p>
+          <p className="text-sm font-medium text-slate-400">Fluency</p>
+          <h1 className="fd-numeric mt-1 text-7xl font-extrabold text-white sm:text-8xl">{result.guidedFluency}</h1>
           {showFluencyExplanation ? (
             <p className="mx-auto mt-2 max-w-md text-sm font-semibold text-slate-400">Fluency reflects your accuracy and speed.</p>
           ) : null}
           <h2 className="mt-6 text-3xl font-black tracking-tight text-white">{copy.heading}</h2>
           <p className="mx-auto mt-3 max-w-lg text-base font-semibold text-slate-300">{copy.body}</p>
           {copy.recognition ? (
-            <p className="mx-auto mt-4 rounded-full border border-amber-100/20 bg-amber-300/10 px-4 py-2 text-sm font-black text-amber-100">
+            <p className="mx-auto mt-4 rounded-full border border-amber-100/20 bg-amber-300/10 px-4 py-2 text-sm font-semibold text-amber-100">
               {copy.recognition}
             </p>
           ) : null}
@@ -893,14 +890,14 @@ function GuidedResults({
             <button
               type="button"
               onClick={onPrimaryAction}
-              className="inline-flex min-h-12 items-center justify-center rounded-lg bg-amber-300 px-7 text-base font-black text-slate-950 shadow-[0_0_30px_rgba(252,211,77,0.26)] transition hover:bg-amber-200"
+              className="inline-flex min-h-12 items-center justify-center rounded-lg bg-amber-300 px-7 text-base font-bold text-slate-950 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.55)] transition hover:bg-amber-200"
             >
               {copy.primaryAction}
             </button>
             <button
               type="button"
               onClick={onSwitchToFreePlay}
-              className="text-sm font-black text-cyan-100/72 underline decoration-cyan-100/24 underline-offset-4 transition hover:text-cyan-50 hover:decoration-cyan-100/70"
+              className="text-sm font-semibold text-slate-400 underline decoration-slate-500/40 underline-offset-4 transition hover:text-white hover:decoration-white/60"
             >
               Switch to Free Play
             </button>
@@ -914,7 +911,7 @@ function GuidedResults({
 function GuidedResultStat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-lg border border-slate-700/70 bg-slate-950/48 p-3">
-      <p className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">{label}</p>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className="mt-1 font-mono text-xl font-black text-white">{value}</p>
     </div>
   );

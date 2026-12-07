@@ -151,16 +151,31 @@ describe("drop cell progress", () => {
     expect(window.localStorage.getItem(DROP_CELL_PROGRESS_STORAGE_KEY)).toContain("standard:0:5");
   });
 
-  it("attributes service updates to the actual clicked wrong cells", async () => {
+  it("charges wrong taps to the asked cell and records what it was confused with", async () => {
     const repository = new LocalStorageCellProgressRepository();
     const target = makeTarget();
 
     await recordWrongTargetCellProgress(target, 4, practicedAt, repository);
     await recordWrongTargetCellProgress(target, 2, laterPractice, repository);
+    await recordWrongTargetCellProgress(target, 4, laterPractice, repository);
 
-    expect(await repository.getCell(createFretboardCellId(0, 5))).toBeNull();
-    expect(await repository.getCell(createFretboardCellId(0, 4))).toMatchObject({ adjacentWrongTaps: 1, resolvedTargets: 0 });
-    expect(await repository.getCell(createFretboardCellId(0, 2))).toMatchObject({ otherWrongTaps: 1, resolvedTargets: 0 });
+    expect(await repository.getCell(createFretboardCellId(0, 4))).toBeNull();
+    expect(await repository.getCell(createFretboardCellId(0, 2))).toBeNull();
+    expect(await repository.getCell(createFretboardCellId(0, 5))).toMatchObject({
+      adjacentWrongTaps: 2,
+      otherWrongTaps: 1,
+      resolvedTargets: 0,
+      confusedNotes: { "G#": 2, "F#": 1 },
+    });
+  });
+
+  it("does not count a tap on a different string as an adjacent-fret slip", async () => {
+    const repository = new LocalStorageCellProgressRepository();
+    const target = makeTarget();
+
+    await recordWrongTargetCellProgress(target, 4, practicedAt, repository, 1);
+
+    expect(await repository.getCell(createFretboardCellId(0, 5))).toMatchObject({ adjacentWrongTaps: 0, otherWrongTaps: 1 });
   });
 
   it("records service correct and miss outcomes for the target cell", async () => {

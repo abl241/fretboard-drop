@@ -8,3 +8,7 @@ node_modules/
 dist/
 **/dist/
 .vercel
+
+# Native build output
+build/
+ios/App/App/public/

@@ -91,7 +91,6 @@ export function PracticeSettings({
       <div className="staff-reading-settings-title">
         <SlidersHorizontal aria-hidden="true" />
         <div>
-          <p className="staff-reading-eyebrow">Local setup state</p>
           <h2 id="practice-settings-title">Practice Settings</h2>
         </div>
       </div>
@@ -426,7 +425,7 @@ export function PracticeSettings({
               <strong>
                 {settings.mode === "note-hunt" ? "Capture Line" : "Hit Zone"} near fret {boundaryFret}
               </strong>
-              <small>One normalized value drives the notation boundary.</small>
+              <small>Notes must be played before they cross this line on the staff.</small>
             </div>
           </div>
           <label className="staff-reading-boundary-slider">
@@ -471,9 +470,6 @@ export function PracticeSettings({
               Reset
             </button>
           </div>
-          <span className="staff-reading-normalized-value">
-            normalizedX {settings.playBoundary.normalizedX.toFixed(2)}
-          </span>
         </fieldset>
       </div>
 

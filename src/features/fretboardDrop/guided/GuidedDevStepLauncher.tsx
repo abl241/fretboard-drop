@@ -16,7 +16,7 @@ export function GuidedDevStepLauncher({
       className="mx-auto max-w-md rounded-lg border border-dashed border-amber-200/20 bg-slate-950/40 p-4 text-center"
       data-testid="guided-dev-step-launcher"
     >
-      <p className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-100/55">Development testing</p>
+      <p className="text-xs font-medium text-amber-100/55">Development testing</p>
       <p className="mt-2 text-xs font-semibold text-slate-400">Test runs do not change saved progress.</p>
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <label className="sr-only" htmlFor="guided-dev-step-select">Guided step</label>
@@ -36,7 +36,7 @@ export function GuidedDevStepLauncher({
         <button
           type="button"
           onClick={() => onStartTestRun(selectedStepId)}
-          className="inline-flex min-h-10 items-center justify-center rounded-lg border border-amber-200/30 bg-amber-300/12 px-4 text-sm font-black text-amber-100 transition hover:border-amber-200/50 hover:bg-amber-300/20"
+          className="inline-flex min-h-10 items-center justify-center rounded-lg border border-amber-200/30 bg-amber-300/12 px-4 text-sm font-semibold text-amber-100 transition hover:border-amber-200/50 hover:bg-amber-300/20"
           data-testid="guided-dev-start-test-run"
         >
           Start test run

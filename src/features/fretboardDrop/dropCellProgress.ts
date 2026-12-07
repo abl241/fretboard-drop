@@ -36,6 +36,8 @@ export type CellProgressRecord = {
   lastPracticedAt: string;
   practicedDateKeys: string[];
   recentResolutions: CellResolutionSample[];
+  /** Wrong-tap counts keyed by the note that was tapped instead. Optional: older records predate it. */
+  confusedNotes?: Record<string, number>;
 };
 
 export type CellProgressSnapshot = {
@@ -175,19 +177,30 @@ export function recordMissResolution(
   };
 }
 
+/**
+ * A wrong tap is a recall failure of the position that was asked, so it is
+ * charged to that cell. `tappedNote` records what the player confused it with.
+ */
 export function recordWrongFretTap(
   record: CellProgressRecord,
   clickedFret: number,
   occurredAt: Date | string = new Date(),
   referenceFret = record.fret,
+  tappedNote?: string,
+  isSameString = true,
 ): CellProgressRecord {
   const touched = touchRecord(record, occurredAt);
   const fretDistance = Math.abs(Math.round(clickedFret) - Math.round(referenceFret));
+  const isAdjacent = isSameString && fretDistance === 1;
+  const confusedNotes = tappedNote && tappedNote !== record.noteName
+    ? { ...(touched.confusedNotes ?? {}), [tappedNote]: (touched.confusedNotes?.[tappedNote] ?? 0) + 1 }
+    : touched.confusedNotes;
   return {
     ...touched,
-    adjacentWrongTaps: touched.adjacentWrongTaps + (fretDistance === 1 ? 1 : 0),
-    otherWrongTaps: touched.otherWrongTaps + (fretDistance === 1 ? 0 : 1),
+    adjacentWrongTaps: touched.adjacentWrongTaps + (isAdjacent ? 1 : 0),
+    otherWrongTaps: touched.otherWrongTaps + (isAdjacent ? 0 : 1),
     consecutiveCorrect: 0,
+    ...(confusedNotes ? { confusedNotes } : {}),
   };
 }
 
@@ -218,6 +231,14 @@ function safeInteger(value: unknown): number {
   return Number.isFinite(numericValue) ? Math.max(0, Math.round(numericValue)) : 0;
 }
 
+function sanitizeConfusions(value: unknown): Record<string, number> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .map(([note, count]) => [note, safeInteger(count)] as const)
+    .filter(([, count]) => count > 0);
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 function sanitizeRecord(record: CellProgressRecord): CellProgressRecord {
   const cellId = createFretboardCellId(record.stringIndex, record.fret);
   return {
@@ -236,6 +257,7 @@ function sanitizeRecord(record: CellProgressRecord): CellProgressRecord {
     bestConsecutiveCorrect: safeInteger(record.bestConsecutiveCorrect),
     practicedDateKeys: Array.from(new Set(record.practicedDateKeys)).sort(),
     recentResolutions: record.recentResolutions.slice(-DROP_CELL_PROGRESS_RECENT_RESOLUTION_LIMIT),
+    ...(sanitizeConfusions(record.confusedNotes) ? { confusedNotes: sanitizeConfusions(record.confusedNotes) } : {}),
   };
 }
 
@@ -294,6 +316,11 @@ export class LocalStorageCellProgressRepository implements CellProgressRepositor
   }
 
   async listCells(): Promise<CellProgressRecord[]> {
+    return this.listCellsSync();
+  }
+
+  /** localStorage is synchronous; run setup uses this to seed adaptive targeting without awaiting. */
+  listCellsSync(): CellProgressRecord[] {
     return Object.values(this.readSnapshot().cells);
   }
 
@@ -351,7 +378,7 @@ async function updateCellProgress(
 }
 
 export async function recordCorrectTargetCellProgress(
-  target: DropTarget,
+  target: Pick<DropTarget, "note" | "stringIndex" | "fret">,
   hitProgress: number,
   occurredAt: Date | string = new Date(),
   repository: CellProgressRepository = defaultCellProgressRepository,
@@ -383,10 +410,37 @@ export async function recordWrongTargetCellProgress(
   clickedStringIndex: DropStringIndex = target.stringIndex,
 ): Promise<void> {
   await updateCellProgress(repository, {
-    stringIndex: clickedStringIndex,
-    fret: clickedFret,
-    noteName: getNoteAtFret(clickedStringIndex, clickedFret),
-  }, (record) => recordWrongFretTap(record, clickedFret, occurredAt, target.fret));
+    stringIndex: target.stringIndex,
+    fret: target.fret,
+    noteName: target.note,
+  }, (record) => recordWrongFretTap(
+    record,
+    clickedFret,
+    occurredAt,
+    target.fret,
+    getNoteAtFret(clickedStringIndex, clickedFret),
+    clickedStringIndex === target.stringIndex,
+  ));
+}
+
+export type CellPosition = { stringIndex: DropStringIndex; fret: number; note: string };
+
+/** Name the Note: the player saw this position and answered with a different note name. */
+export async function recordWrongNoteNameCellProgress(
+  cell: CellPosition,
+  answeredNote: string,
+  occurredAt: Date | string = new Date(),
+  repository: CellProgressRepository = defaultCellProgressRepository,
+): Promise<void> {
+  await updateCellProgress(repository, {
+    stringIndex: cell.stringIndex,
+    fret: cell.fret,
+    noteName: cell.note,
+  }, (record) => recordWrongFretTap(record, cell.fret, occurredAt, cell.fret, answeredNote));
+}
+
+export function readCellProgressRecordsSync(): CellProgressRecord[] {
+  return defaultCellProgressRepository.listCellsSync();
 }
 
 let cellProgressWriteQueue = Promise.resolve();

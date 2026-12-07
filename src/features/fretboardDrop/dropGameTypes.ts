@@ -116,6 +116,8 @@ export type DropGameState = {
   isHorizontalMode: boolean;
   speedMode: DropSpeedMode;
   focusPool: readonly DropFocusPoolCell[];
+  /** Per-cell need weights captured at run start; null means uniform random targets. */
+  adaptiveWeights: Readonly<Record<string, number>> | null;
   bestScoreAtStart: number;
 };
 

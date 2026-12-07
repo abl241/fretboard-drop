@@ -1,8 +1,10 @@
+import { isDebugUiEnabled } from "@/lib/debugFlags";
 import { GUIDED_STEPS } from "./guidedSteps";
 import type { GuidedStepDefinition, GuidedStepId } from "./guidedTypes";
 
-export function isGuidedDevToolsEnabled(isDev = import.meta.env.DEV): boolean {
-  return isDev;
+/** The step launcher is a developer tool: dev build plus `?debug` in the URL. */
+export function isGuidedDevToolsEnabled(isEnabled = isDebugUiEnabled()): boolean {
+  return isEnabled;
 }
 
 export function getGuidedDevStepOptionLabel(step: GuidedStepDefinition): string {
