@@ -131,3 +131,17 @@ export function getLastFiveTrend(entries: readonly DropRunHistoryEntry[]): DropR
     accessibleLabel: `Last ${scores.length} Fluency Scores in this practice context: ${scores.join(", ")}. Change ${formatDelta(delta)}.`,
   };
 }
+
+export type DropCareerSummary = {
+  totalRuns: number;
+  bestFluencyScore: number;
+};
+
+/** Aggregate across every practice context, for the home screen. */
+export function readDropCareerSummary(): DropCareerSummary {
+  const entries = Object.values(readHistory()).flat();
+  return {
+    totalRuns: entries.length,
+    bestFluencyScore: entries.reduce((best, entry) => Math.max(best, entry.fluencyScore), 0),
+  };
+}

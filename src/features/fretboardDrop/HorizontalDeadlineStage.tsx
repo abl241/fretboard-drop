@@ -70,11 +70,11 @@ export function HorizontalDeadlineStage({
       data-testid="horizontal-deadline-stage"
       data-motion={isReducedMotion ? "reduced" : "normal"}
     >
-      <div className="absolute left-3 top-3 z-20 rounded-full border border-cyan-200/16 bg-slate-950/54 px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] text-cyan-100/70">
+      <div className="sr-only">
         {focusLabel}
       </div>
       {combo >= 3 ? (
-        <div className="absolute right-3 top-3 z-20 rounded-full border border-amber-100/28 bg-amber-300/12 px-3 py-1 text-xs font-black text-amber-100/82">
+        <div className="absolute right-3 top-3 z-20 rounded-full border border-amber-100/28 bg-amber-300/12 px-3 py-1 text-xs font-semibold text-amber-100/82">
           {combo} streak
         </div>
       ) : null}
@@ -326,7 +326,7 @@ function HorizontalStageCue({ cue }: { cue: DropStageCue }) {
         : "border-amber-100/58 bg-amber-300/16 text-amber-50";
 
   return (
-    <div className={`absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-full border px-4 py-2 text-sm font-black shadow-lg backdrop-blur-sm ${cueClass}`}>
+    <div className={`absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-full border px-4 py-2 text-sm font-semibold shadow-lg backdrop-blur-sm ${cueClass}`}>
       {cue.message}
     </div>
   );

@@ -360,7 +360,7 @@ describe("NameTheNoteGame", () => {
     expect(screen.getByText("Timeouts")).toBeInTheDocument();
     expect(screen.getByText("Accuracy")).toBeInTheDocument();
     expect(screen.getByText("Avg Correct")).toBeInTheDocument();
-    expect(screen.getByText("Best Streak")).toBeInTheDocument();
+    expect(screen.getByText("Best streak")).toBeInTheDocument();
     expect(screen.getByTestId("name-note-results-grade")).toBeInTheDocument();
     expect(screen.getByTestId("name-note-best-moment")).toBeInTheDocument();
     expect(screen.getByTestId("name-note-next-challenge")).toBeInTheDocument();

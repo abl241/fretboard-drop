@@ -275,9 +275,9 @@ describe("FretboardDropGame", () => {
     render(<FretboardDropGame />);
 
     expect(screen.getByText("Read the note, find it on the fretboard, and answer before the pick reaches the line.")).toBeInTheDocument();
-    expect(screen.getByText("Practice Strings")).toBeInTheDocument();
-    expect(screen.getByText("Practice notes:")).toBeInTheDocument();
-    expect(screen.getByText("Pick Speed")).toBeInTheDocument();
+    expect(screen.getByText("Practice strings")).toBeInTheDocument();
+    expect(screen.getByText("Practice notes")).toBeInTheDocument();
+    expect(screen.getByText("Pick speed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Warm-Up/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Practice Tempo/ })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: /Performance Tempo/ })).toHaveAttribute("aria-pressed", "false");
@@ -893,7 +893,7 @@ describe("FretboardDropGame", () => {
     });
 
     expect(screen.getByText("run complete")).toBeInTheDocument();
-    expect(screen.getByText("1 pool cell practiced")).toBeInTheDocument();
+    expect(screen.getByText("Focus Practice · 1 weak cell drilled")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Practice Again" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Back to Stats" }));
 
@@ -921,11 +921,11 @@ describe("FretboardDropGame", () => {
 
     render(<FretboardDropGame />);
 
-    expect(screen.getByText("high E · all notes best 7")).toBeInTheDocument();
+    expect(getStartMeta()).toHaveTextContent("high E · all notes best 7");
 
     fireEvent.click(getStringButton("B"));
 
-    expect(screen.getByText("high E + B · all notes best 3")).toBeInTheDocument();
+    expect(getStartMeta()).toHaveTextContent("high E + B · all notes best 3");
   });
 
   it("toggles multiple practice notes while keeping one selected", () => {
@@ -948,7 +948,7 @@ describe("FretboardDropGame", () => {
 
     expect(getPracticeNoteButton("C")).toHaveAttribute("aria-pressed", "true");
     expect(getPracticeNoteButton("D")).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText("high E · C only best 0")).toBeInTheDocument();
+    expect(getStartMeta()).toHaveTextContent("high E · C only best 0");
   });
 
   it("toggles Quick Peek notes for selected strings only", () => {
@@ -989,7 +989,7 @@ describe("FretboardDropGame", () => {
 
     const highERow = within(screen.getByTestId("quick-peek-row-0"));
     expect(screen.getByText("Current run: A only")).toBeInTheDocument();
-    expect(screen.getByText("high E · A only best 0")).toBeInTheDocument();
+    expect(getStartMeta()).toHaveTextContent("high E · A only best 0");
     expect(highERow.getByText("A")).toBeInTheDocument();
     expect(highERow.queryByText("E")).not.toBeInTheDocument();
     expect(highERow.queryByText("F")).not.toBeInTheDocument();
@@ -1172,7 +1172,7 @@ describe("FretboardDropGame", () => {
     });
   });
 
-  it("persists wrong frets on the actual clicked cell", async () => {
+  it("charges wrong frets to the asked cell and records what was played instead", async () => {
     render(<FretboardDropGame />);
 
     selectAOnly();
@@ -1181,20 +1181,19 @@ describe("FretboardDropGame", () => {
     expect(window.localStorage.getItem(DROP_CELL_PROGRESS_STORAGE_KEY)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "String 2, open string" }));
-    await waitFor(() => {
-      expect(readCellProgressRecord(createFretboardCellId(1, 0))).toMatchObject({
-        resolvedTargets: 0,
-        otherWrongTaps: 1,
-      });
-    });
-
     fireEvent.click(screen.getByRole("button", { name: "String 1, fret 4" }));
     fireEvent.click(screen.getByRole("button", { name: "String 1, fret 2" }));
+
     await waitFor(() => {
-      expect(readCellProgressRecord(createFretboardCellId(0, 5))).toBeUndefined();
+      expect(readCellProgressRecord(createFretboardCellId(0, 5))).toMatchObject({
+        resolvedTargets: 0,
+        adjacentWrongTaps: 1,
+        otherWrongTaps: 2,
+        confusedNotes: { B: 1, "G#": 1, "F#": 1 },
+      });
     });
-    expect(readCellProgressRecord(createFretboardCellId(0, 4))).toMatchObject({ adjacentWrongTaps: 1 });
-    expect(readCellProgressRecord(createFretboardCellId(0, 2))).toMatchObject({ otherWrongTaps: 1 });
+    expect(readCellProgressRecord(createFretboardCellId(1, 0))).toBeUndefined();
+    expect(readCellProgressRecord(createFretboardCellId(0, 4))).toBeUndefined();
   });
 
   it("shows tier-up feedback once when a streak reaches the first pacing tier", () => {
@@ -1298,7 +1297,7 @@ describe("FretboardDropGame", () => {
 
     expect(screen.queryByTestId("miss-reveal")).not.toBeInTheDocument();
     expect(screen.getByText("Game Over")).toBeInTheDocument();
-    expect(screen.getByText("Score: 0")).toBeInTheDocument();
+    expect(screen.getByLabelText("Score 0")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Play Again" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Play Again" }));
     expect(screen.getByLabelText("3 lives")).toBeInTheDocument();
@@ -1321,9 +1320,9 @@ describe("FretboardDropGame", () => {
     });
 
     expect(screen.getByRole("button", { name: "Play Again" })).toBeInTheDocument();
-    expect(screen.getByText("Fluency Score / 1000")).toBeInTheDocument();
+    expect(screen.getByText("Fluency score")).toBeInTheDocument();
     expect(screen.getByText("Notes found")).toBeInTheDocument();
-    expect(screen.getByText("Best Streak")).toBeInTheDocument();
+    expect(screen.getByText("Best streak")).toBeInTheDocument();
     expect(screen.getByText("Run it back while it's fresh.")).toBeInTheDocument();
     expect(screen.getByText("Play again to start your trend.")).toBeInTheDocument();
   });
@@ -1369,7 +1368,7 @@ describe("FretboardDropGame", () => {
 
     render(<FretboardDropGame />);
     expect(screen.getByRole("button", { name: /Survival/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("3 lives")).toBeInTheDocument();
+    expect(getStartMeta()).toHaveTextContent("3 lives");
   });
 
   it("shows only the governing HUD metric for each run format", () => {
@@ -1549,3 +1548,11 @@ describe("FretboardDropGame", () => {
     expect(state.bestScoreAtStart).toBe(9);
   });
 });
+
+function getStartMeta(): HTMLElement {
+  const meta = document.querySelector<HTMLElement>(".drop-start-meta");
+  if (!meta) {
+    throw new Error("Missing start screen meta line.");
+  }
+  return meta;
+}

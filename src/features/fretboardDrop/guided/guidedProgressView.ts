@@ -71,7 +71,7 @@ export function buildGuidedProgressView(
     primaryActionLabel: getGuidedPrimaryActionLabel(step),
     resumeEyebrow: options?.isReturning
       ? `Continue Level ${step.levelNumber}`
-      : `STEP ${step.stepNumber} OF ${step.totalDisplayedSteps}`,
+      : `Step ${step.stepNumber} of ${step.totalDisplayedSteps}`,
     hintsActive: step.isAssisted,
     hintIntroLabel: getHintIntroLabel(step),
     hudHintLabel: step.isAssisted ? "Hints on" : null,

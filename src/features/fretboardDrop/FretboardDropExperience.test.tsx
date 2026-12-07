@@ -28,21 +28,18 @@ describe("FretboardDropExperience", () => {
   it("shows the home page with all learning modes", () => {
     render(<FretboardDropExperience />);
 
-    expect(screen.getByRole("heading", { name: "Choose a mode" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Guided Learning" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Fretboard Drop" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Name the Note" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Staff Reading" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Start Learning" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Set Up a Run" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Play Name the Note" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open Staff Reading" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Know every note on the neck." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play Fretboard Drop" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fretboard Drop" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guided Learning" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Name the Note" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Staff Reading" })).toBeInTheDocument();
   });
 
   it("opens the Staff Reading foundation and returns to mode selection", () => {
     render(<FretboardDropExperience />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open Staff Reading" }));
+    fireEvent.click(screen.getByRole("button", { name: "Staff Reading" }));
 
     expect(screen.getByRole("heading", { name: "Staff Reading" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Treble Staff" })).toBeInTheDocument();
@@ -51,23 +48,23 @@ describe("FretboardDropExperience", () => {
     expect(screen.queryByRole("button", { name: "Start Run" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Back to mode selection" }));
-    expect(screen.getByRole("heading", { name: "Choose a mode" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Know every note on the neck." })).toBeInTheDocument();
   });
 
   it("returns to the home page from a mode", () => {
     render(<FretboardDropExperience />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Set Up a Run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fretboard Drop" }));
     expect(screen.getByRole("button", { name: "Start Run" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Home" }));
-    expect(screen.getByRole("heading", { name: "Choose a mode" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to all modes" }));
+    expect(screen.getByRole("heading", { name: "Know every note on the neck." })).toBeInTheDocument();
   });
 
   it("choosing Guided Learning saves the preference and opens orientation", () => {
     render(<FretboardDropExperience />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Start Learning" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guided Learning" }));
 
     expect(window.localStorage.getItem(GUIDED_PREFERRED_MODE_STORAGE_KEY)).toBe("guided");
     expect(screen.getByRole("heading", { name: "Know where the notes are—without stopping to think" })).toBeInTheDocument();
@@ -76,7 +73,7 @@ describe("FretboardDropExperience", () => {
   it("choosing Free Play saves the preference and opens the existing setup", () => {
     render(<FretboardDropExperience />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Set Up a Run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fretboard Drop" }));
 
     expect(window.localStorage.getItem(GUIDED_PREFERRED_MODE_STORAGE_KEY)).toBe("free-play");
     expect(screen.getByRole("button", { name: "Start Run" })).toBeInTheDocument();
@@ -85,7 +82,7 @@ describe("FretboardDropExperience", () => {
   it("choosing Name the Note saves the preference and opens the playable mode", () => {
     render(<FretboardDropExperience />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Play Name the Note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Name the Note" }));
 
     expect(window.localStorage.getItem(GUIDED_PREFERRED_MODE_STORAGE_KEY)).toBe("name-the-note");
     expect(screen.getByRole("heading", { name: "Name the Note" })).toBeInTheDocument();
@@ -95,7 +92,7 @@ describe("FretboardDropExperience", () => {
   it("keeps the current Fretboard Drop setup reachable after adding Name the Note", () => {
     render(<FretboardDropExperience />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Set Up a Run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fretboard Drop" }));
 
     expect(screen.getByRole("heading", { name: "Fretboard Drop" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start Run" })).toBeInTheDocument();
@@ -110,7 +107,7 @@ describe("FretboardDropExperience", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start with A" }));
 
     expect(window.localStorage.getItem(GUIDED_ORIENTATION_SEEN_STORAGE_KEY)).toBe("true");
-    expect(screen.getByText("STEP 1 OF 13")).toBeInTheDocument();
+    expect(screen.getByText("Step 1 of 13")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Learn A" })).toBeInTheDocument();
     expect(screen.getByText("0 of 13 runs complete")).toBeInTheDocument();
 
@@ -164,8 +161,8 @@ describe("FretboardDropExperience", () => {
       completedStepIds: ["a"],
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Home" }));
-    fireEvent.click(screen.getByRole("button", { name: "Start Learning" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to all modes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guided Learning" }));
     expect(screen.getByRole("heading", { name: "Learn B + C with help" })).toBeInTheDocument();
   });
 
@@ -341,16 +338,16 @@ describe("FretboardDropExperience", () => {
 
 function enterModeFromHome(mode: GuidedPreferredMode) {
   if (mode === "guided") {
-    fireEvent.click(screen.getByRole("button", { name: "Start Learning" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guided Learning" }));
     return;
   }
 
   if (mode === "free-play") {
-    fireEvent.click(screen.getByRole("button", { name: "Set Up a Run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fretboard Drop" }));
     return;
   }
 
-  fireEvent.click(screen.getByRole("button", { name: "Play Name the Note" }));
+  fireEvent.click(screen.getByRole("button", { name: "Name the Note" }));
 }
 
 function advanceThroughGuidedPreview() {

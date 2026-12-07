@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useReducer, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, RotateCcw, Timer, Trophy, Zap } from "lucide-react";
+import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, RotateCcw, Timer, Trophy, X, Zap } from "lucide-react";
 import blueGuitarPick from "@/assets/fretboard-drop/blue-guitar-pick.png";
 import type { Note } from "@/lib/fretboard";
 import { DOT_FRETS } from "@/lib/fretboard";
 import { buildEligibleFretboardTargets, type FretboardTarget } from "@/lib/fretboardTargets";
 import type { DropStringIndex, DropStringSelection } from "../dropGameTypes";
+import {
+  recordCellProgressSafely,
+  recordCorrectTargetCellProgress,
+  recordMissedTargetCellProgress,
+  recordWrongNoteNameCellProgress,
+} from "../dropCellProgress";
 import {
   ALL_DROP_STRING_INDEXES,
   CURRENT_DROP_NOTE_POOL,
@@ -545,6 +551,38 @@ export function NameTheNoteGame({
     }
   }, [result, state.score, state.settings, state.status]);
 
+  // Feed every answer into the shared per-position learner model, so Name the Note
+  // practice shows up in Stats and shapes Fretboard Drop's adaptive targets.
+  const recordedQuestionRef = useRef<{ key: string; wrongCount: number; resolved: boolean } | null>(null);
+  useEffect(() => {
+    const question = state.activeQuestion;
+    if (!question || state.status === "setup") return;
+    const key = `${question.target.targetKey}@${question.startedAt}`;
+    if (recordedQuestionRef.current?.key !== key) {
+      recordedQuestionRef.current = { key, wrongCount: 0, resolved: false };
+    }
+    const recorded = recordedQuestionRef.current;
+    const cell = {
+      stringIndex: question.target.stringIndex as DropStringIndex,
+      fret: question.target.fret,
+      note: question.target.note,
+    };
+    while (recorded.wrongCount < question.wrongAnswers.length) {
+      const answeredNote = question.wrongAnswers[recorded.wrongCount];
+      recorded.wrongCount += 1;
+      recordCellProgressSafely(() => recordWrongNoteNameCellProgress(cell, answeredNote));
+    }
+    if (!recorded.resolved && question.outcome !== "idle") {
+      recorded.resolved = true;
+      if (question.outcome === "correct") {
+        const responseFraction = 1 - question.remainingQuestionMs / Math.max(1, question.totalQuestionMs);
+        recordCellProgressSafely(() => recordCorrectTargetCellProgress(cell, responseFraction));
+      } else {
+        recordCellProgressSafely(() => recordMissedTargetCellProgress(cell));
+      }
+    }
+  }, [state.activeQuestion, state.status]);
+
   useEffect(() => {
     if (state.status !== "playing") return undefined;
 
@@ -633,29 +671,32 @@ function NameTheNoteStartScreen({
   return (
     <div className="flex flex-1 items-center justify-center py-8">
       <div className="w-full max-w-3xl text-center">
-        <p className="text-xs font-black uppercase tracking-[0.42em] text-cyan-200/75">60 second position run</p>
-        <h1 className="mt-4 text-5xl font-black tracking-tight text-white sm:text-7xl">Name the Note</h1>
-        <p className="mx-auto mt-4 max-w-lg text-lg font-semibold leading-relaxed text-slate-200">
-          Find the note name for one exact string and fret position.
+        <h1 className="text-4xl font-extrabold text-white sm:text-5xl">Name the Note</h1>
+        <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-slate-400">
+          A position lights up on the neck. Name the note before the ring runs out. Sixty seconds.
         </p>
         <NameTheNoteStringSelector settings={settings} onChange={onSettingsChange} />
         <NameTheNoteNoteSelector settings={settings} onChange={onSettingsChange} />
-        <div className="mx-auto mt-5 flex max-w-2xl flex-wrap items-center justify-center gap-2 text-sm font-semibold text-slate-300">
+        <div className="mx-auto mt-6 flex max-w-2xl flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm font-medium text-slate-400">
           <button
             type="button"
             onClick={() => onSettingsChange({ ...settings, includeOpenStrings: !settings.includeOpenStrings })}
             aria-pressed={settings.includeOpenStrings}
-            className={`min-h-10 rounded-md border px-4 text-sm font-black transition ${
+            className={`min-h-10 rounded-md border px-4 text-sm font-semibold transition ${
               settings.includeOpenStrings
-                ? "border-cyan-100 bg-cyan-200 text-slate-950"
-                : "border-slate-700/80 bg-slate-950/60 text-slate-300 hover:border-cyan-200/70 hover:text-cyan-100"
+                ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+                : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
             }`}
           >
             Open Strings {settings.includeOpenStrings ? "On" : "Off"}
           </button>
-          <span className="rounded-full border border-slate-700/80 px-4 py-2">frets 0-11</span>
-          <span className="rounded-full border border-slate-700/80 px-4 py-2">{eligibleTargetCount} targets</span>
-          <span className="rounded-full border border-slate-700/80 px-4 py-2">best {bestScore}</span>
+          <span>
+            frets 0–11
+            <span className="mx-2 text-slate-600" aria-hidden="true">·</span>
+            {eligibleTargetCount} targets
+            <span className="mx-2 text-slate-600" aria-hidden="true">·</span>
+            best <span className="fd-numeric font-semibold text-amber-200">{bestScore}</span>
+          </span>
         </div>
         {eligibleTargetCount === 0 ? (
           <p className="mt-4 text-sm font-bold text-red-200">Choose at least one note that appears in the selected strings and fret range.</p>
@@ -665,7 +706,7 @@ function NameTheNoteStartScreen({
             type="button"
             onClick={onStart}
             disabled={eligibleTargetCount === 0}
-            className="inline-flex min-h-14 items-center justify-center gap-2 rounded-lg bg-amber-300 px-10 text-lg font-black text-slate-950 shadow-[0_0_34px_rgba(252,211,77,0.38)] transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex min-h-14 items-center justify-center gap-2 rounded-lg bg-amber-300 px-10 text-lg font-bold text-slate-950 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.55)] transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Zap className="h-5 w-5" />
             Start Run
@@ -674,9 +715,9 @@ function NameTheNoteStartScreen({
             <button
               type="button"
               onClick={onBackToFreePlay}
-              className="inline-flex min-h-12 items-center justify-center rounded-lg border border-cyan-200/30 px-5 text-sm font-black text-cyan-100 transition hover:border-cyan-100/70 hover:bg-cyan-200/10"
+              className="inline-flex min-h-12 items-center justify-center rounded-lg border px-5 text-sm font-semibold border-white/12 text-slate-200 transition hover:border-white/30 hover:bg-white/[0.04] hover:text-white"
             >
-              Back to Free Play
+              Play Fretboard Drop
             </button>
           ) : null}
         </div>
@@ -706,8 +747,8 @@ function NameTheNoteStringSelector({
 
   return (
     <div className="mx-auto mt-5 max-w-2xl">
-      <p className="text-xs font-black uppercase tracking-[0.24em] text-cyan-100/70">Practice Strings</p>
-      <p className="mt-1.5 text-xs font-semibold text-slate-300">Selected: {getStringSelectionLabel(selected)}</p>
+      <p className="fd-field-label">Practice Strings</p>
+      <p className="sr-only">Selected: {getStringSelectionLabel(selected)}</p>
       <div className="mt-2 flex flex-wrap justify-center gap-1.5">
         {DROP_STRING_FOCUS_OPTIONS.map((option) => {
           const isSelected = selected.includes(option.value);
@@ -718,10 +759,10 @@ function NameTheNoteStringSelector({
               onClick={() => toggleString(option.value)}
               aria-pressed={isSelected}
               aria-label={`Name the Note string ${option.label}`}
-              className={`min-h-8 min-w-14 rounded-md border px-2.5 text-xs font-black transition ${
+              className={`min-h-8 min-w-14 rounded-md border px-2.5 text-xs font-semibold transition ${
                 isSelected
-                  ? "border-cyan-100 bg-cyan-200 text-slate-950 shadow-[0_0_22px_rgba(103,232,249,0.28)]"
-                  : "border-slate-700/80 bg-slate-950/60 text-slate-200 hover:border-cyan-200/70 hover:text-cyan-100"
+                  ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+                  : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
               }`}
             >
               {option.label}
@@ -732,10 +773,10 @@ function NameTheNoteStringSelector({
           type="button"
           onClick={() => onChange({ ...settings, stringSelection: ALL_DROP_STRING_INDEXES })}
           aria-pressed={allSelected}
-          className={`min-h-8 min-w-14 rounded-md border px-2.5 text-xs font-black transition ${
+          className={`min-h-8 min-w-14 rounded-md border px-2.5 text-xs font-semibold transition ${
             allSelected
-              ? "border-cyan-100 bg-cyan-200 text-slate-950 shadow-[0_0_22px_rgba(103,232,249,0.28)]"
-              : "border-slate-700/80 bg-slate-950/60 text-slate-200 hover:border-cyan-200/70 hover:text-cyan-100"
+              ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+              : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
           }`}
         >
           All
@@ -770,7 +811,7 @@ function NameTheNoteNoteSelector({
 
   return (
     <div className="mx-auto mt-5 max-w-2xl text-sm">
-      <p className="font-semibold text-slate-300">Practice notes:</p>
+      <p className="fd-field-label">Practice notes</p>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
         {CURRENT_DROP_NOTE_POOL.notes.map((note) => {
           const isSelected = selectedNotes.includes(note);
@@ -781,10 +822,10 @@ function NameTheNoteNoteSelector({
               onClick={() => toggleNote(note)}
               aria-pressed={isSelected}
               aria-label={`Name the Note practice note ${note}`}
-              className={`min-h-9 min-w-10 rounded-md border px-3 text-sm font-black transition ${
+              className={`min-h-9 min-w-10 rounded-md border px-3 text-sm font-semibold transition ${
                 isSelected
-                  ? "border-amber-100 bg-amber-200 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.2)]"
-                  : "border-slate-700/80 bg-slate-950/60 text-slate-300 hover:border-amber-100/60 hover:text-amber-100"
+                  ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+                  : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
               }`}
             >
               {note}
@@ -796,10 +837,10 @@ function NameTheNoteNoteSelector({
           onClick={() => commitNotes(CURRENT_DROP_NOTE_POOL.notes)}
           aria-pressed={allNotesSelected}
           aria-label="All Name the Note practice notes"
-          className={`min-h-9 min-w-12 rounded-md border px-3 text-sm font-black transition ${
+          className={`min-h-9 min-w-12 rounded-md border px-3 text-sm font-semibold transition ${
             allNotesSelected
-              ? "border-amber-100 bg-amber-200 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.2)]"
-              : "border-slate-700/80 bg-slate-950/60 text-slate-300 hover:border-amber-100/60 hover:text-amber-100"
+              ? "border-amber-200/70 bg-amber-300/[0.12] text-amber-50"
+              : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
           }`}
         >
           All
@@ -840,11 +881,11 @@ function NameTheNoteRunScreen({
           aria-label="Back to Name the Note setup"
           title="Back to setup"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <X className="h-5 w-5" aria-hidden="true" />
         </button>
         <RunStat label="Run Points" value={state.score} strong />
         <RunStat label="Streak" value={state.streak} celebrate={question?.outcome === "correct" && state.streak > 0} />
-        <div className="hidden items-center justify-start gap-2 px-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500 sm:flex">
+        <div className="hidden items-center justify-start gap-2 px-2 text-xs font-medium text-slate-500 sm:flex">
           <Trophy className="h-4 w-4 text-amber-200/70" />
           Best {bestScore}
         </div>
@@ -855,7 +896,7 @@ function NameTheNoteRunScreen({
           </div>
         </div>
       </div>
-      {isFinalPush ? <div className="name-note-final-push text-center text-xs font-black uppercase tracking-[0.24em] text-amber-100" data-testid="name-note-final-push">Final push · make the last answers count</div> : null}
+      {isFinalPush ? <div className="name-note-final-push text-center text-xs font-medium text-amber-100" data-testid="name-note-final-push">Final push · make the last answers count</div> : null}
       {question ? (
       <div className="flex min-h-0 flex-col items-center gap-1.5">
           <NameTheNoteFretboard
@@ -867,7 +908,7 @@ function NameTheNoteRunScreen({
             interactionEnabled={question.outcome === "idle"}
           />
           <AnswerPanel question={question} onAnswer={onAnswer} />
-          {streakMilestone ? <div className="name-note-streak-milestone text-center text-sm font-black uppercase tracking-[0.18em] text-amber-100" data-testid="name-note-streak-milestone">{streakMilestone}</div> : null}
+          {streakMilestone ? <div className="name-note-streak-milestone text-center text-sm font-semibold text-amber-100" data-testid="name-note-streak-milestone">{streakMilestone}</div> : null}
         </div>
       ) : null}
     </div>
@@ -899,8 +940,8 @@ function RunStat({
 }) {
   return (
     <div className={`name-note-run-stat ${strong ? "name-note-run-stat--strong" : ""} ${className} h-10 min-w-24 items-center justify-between gap-3 rounded-md border border-slate-700/55 bg-slate-900/62 px-3`}>
-      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</span>
-      <span className={`flex items-center gap-1 font-mono font-black text-white ${strong ? "text-2xl" : "text-xl"} ${celebrate ? "name-note-streak-value" : ""}`}>
+      <span className="text-xs font-medium text-slate-400">{label}</span>
+      <span className={`flex items-center gap-1 fd-display fd-numeric font-bold text-white ${strong ? "text-2xl" : "text-xl"} ${celebrate ? "name-note-streak-value" : ""}`}>
         {icon}
         {value}
       </span>
@@ -976,7 +1017,7 @@ function NameTheNoteFretboard({
             data-testid={`name-note-string-row-${stringIndex}`}
             data-string-gauge={getNameTheNoteStringGauge(stringIndex)}
           >
-            <div className={`relative z-10 pr-2 text-right text-sm font-black tabular-nums sm:text-base ${stringIndex === target.stringIndex ? "text-white" : "text-amber-100/24"}`}>
+            <div className={`relative z-10 pr-2 text-right text-sm font-semibold tabular-nums sm:text-base ${stringIndex === target.stringIndex ? "text-white" : "text-amber-100/24"}`}>
               {stringIndex + 1}
             </div>
             <TargetCell
@@ -1078,7 +1119,7 @@ function TargetCell({
           >
             <img className="name-note-target-pick-artwork" src={blueGuitarPick} alt="" aria-hidden="true" data-testid="name-note-target-pick-artwork" />
             {outcome === "timeout" && revealedCorrectNote ? (
-              <span className="name-note-target-reveal relative z-10 font-mono text-sm font-black">{revealedCorrectNote}</span>
+              <span className="name-note-target-reveal relative z-10 font-mono text-sm font-semibold">{revealedCorrectNote}</span>
             ) : (
               <span className="name-note-target-contact relative z-10 h-2 w-2 rounded-full bg-slate-950/82" aria-hidden="true" />
             )}
@@ -1110,7 +1151,7 @@ function AnswerPanel({
 
   return (
     <div className="name-note-answer-panel w-full max-w-[48rem] rounded-md border border-slate-700/50 bg-slate-950/72 px-2.5 pb-2.5 pt-2 text-center shadow-md">
-      <div className="mx-auto flex max-w-[44rem] items-center justify-between gap-3 text-xs font-black uppercase tracking-[0.16em] text-slate-400 sm:text-sm">
+      <div className="mx-auto flex max-w-[44rem] items-center justify-between gap-3 text-xs font-medium text-slate-400 sm:text-sm">
         <span>{feedback}</span>
         {question.outcome === "timeout" ? null : (
           <span
@@ -1140,7 +1181,7 @@ function AnswerPanel({
               onClick={() => onAnswer(note)}
               disabled={isDisabled}
               aria-label={`Answer ${note}`}
-              className={`name-note-answer relative h-12 min-w-0 rounded-md border px-2 font-mono text-2xl font-black transition sm:h-14 sm:text-[1.65rem] ${
+              className={`name-note-answer relative h-12 min-w-0 rounded-md border px-2 fd-display fd-numeric text-2xl font-bold transition sm:h-14 sm:text-[1.65rem] ${
                 isWrongAttempt
                   ? "name-note-answer--wrong border-red-100 bg-red-950/80 text-red-50"
                   : isCorrectNote || isSelected
@@ -1175,7 +1216,7 @@ function NameTheNoteResults({
   return (
     <div className="flex flex-1 items-center justify-center py-8">
       <div className="w-full max-w-3xl text-center">
-        <p className="text-xs font-black uppercase tracking-[0.42em] text-amber-100/72">run complete</p>
+        <h1 className="sr-only">run complete</h1>
         <div className="name-note-results-grade mx-auto mt-4 flex items-center justify-center gap-3" data-testid="name-note-results-grade">
           <span className="name-note-grade-mark" aria-label={`Run grade ${result.grade}`}>{result.grade}</span>
           <div className="text-left">
@@ -1185,29 +1226,29 @@ function NameTheNoteResults({
         </div>
         <div className="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-lg border border-amber-100/24 bg-amber-300/10 p-4">
-            <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-100/72">Run Points</p>
-            <p className="mt-1 font-mono text-5xl font-black tracking-tight text-white drop-shadow-[0_0_28px_rgba(252,211,77,0.18)]">{result.runPoints}</p>
+            <p className="text-xs font-medium text-amber-100/72">Run Points</p>
+            <p className="mt-1 font-mono text-5xl font-black tracking-tight text-white">{result.runPoints}</p>
             <p className="mt-1 text-sm font-semibold text-slate-300">Best {displayBest}</p>
           </div>
           <div className="rounded-lg border border-cyan-100/24 bg-cyan-300/10 p-4">
-            <p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-100/72">Fluency</p>
+            <p className="text-xs font-medium text-cyan-100/72">Fluency</p>
             <p className="mt-1 font-mono text-5xl font-black tracking-tight text-white">{result.fluencyScore} / 1000</p>
             <p className="mt-1 text-sm font-bold text-cyan-100">{result.fluencyLabel} <span className="text-slate-400">({fluencyDeltaText})</span></p>
           </div>
         </div>
         {result.isNewBest ? (
-          <div className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full border border-amber-100/55 bg-amber-300/18 px-4 py-2 text-sm font-black uppercase tracking-[0.14em] text-amber-100 shadow-[0_0_28px_rgba(252,211,77,0.18)]">
+          <div className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full border border-amber-100/55 bg-amber-300/18 px-4 py-2 text-sm font-semibold text-amber-100 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.55)]">
             <Trophy className="h-4 w-4" />
             New Run Points best
           </div>
         ) : null}
         {result.isNewBestFluency ? (
-          <div className="mx-auto ml-2 mt-4 inline-flex items-center gap-2 rounded-full border border-cyan-100/50 bg-cyan-300/14 px-4 py-2 text-sm font-black uppercase tracking-[0.14em] text-cyan-100 shadow-[0_0_24px_rgba(103,232,249,0.14)]">
+          <div className="mx-auto ml-2 mt-4 inline-flex items-center gap-2 rounded-full border border-cyan-100/50 bg-cyan-300/14 px-4 py-2 text-sm font-semibold text-cyan-100">
             New Fluency best
           </div>
         ) : null}
         <div className="name-note-best-moment mx-auto mt-5 max-w-2xl rounded-lg border border-emerald-100/20 bg-emerald-300/8 px-4 py-3 text-left" data-testid="name-note-best-moment">
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-100/70">Best moment</p>
+          <p className="text-xs font-medium text-emerald-100/70">Best moment</p>
           <p className="mt-1 text-sm font-bold text-emerald-50">
             {result.fastestCorrectResponseMs === null ? "Your first clean answer is waiting." : `Fastest correct answer · ${(result.fastestCorrectResponseMs / 1000).toFixed(1)}s`}
             <span className="ml-2 text-slate-400">· {result.finalPushCorrect} in the final 10s</span>
@@ -1219,17 +1260,17 @@ function NameTheNoteResults({
           <ResultStat label="Timeouts" value={result.timeouts} />
           <ResultStat label="Accuracy" value={`${result.accuracy}%`} />
           <ResultStat label="Avg Correct" value={result.averageCorrectResponseMs === null ? "-" : `${(result.averageCorrectResponseMs / 1000).toFixed(1)}s`} />
-          <ResultStat label="Best Streak" value={result.bestStreak} />
+          <ResultStat label="Best streak" value={result.bestStreak} />
         </div>
         <div className="name-note-next-challenge mx-auto mt-5 max-w-2xl rounded-lg border border-amber-100/20 bg-amber-300/8 px-4 py-3 text-left" data-testid="name-note-next-challenge">
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-100/70">Next challenge</p>
+          <p className="text-xs font-medium text-amber-100/70">Next challenge</p>
           <p className="mt-1 text-sm font-bold text-amber-50">{result.nextChallenge}</p>
         </div>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           <button
             type="button"
             onClick={onPlayAgain}
-            className="inline-flex min-h-16 items-center justify-center gap-2 rounded-lg bg-amber-300 px-11 text-xl font-black text-slate-950 shadow-[0_0_42px_rgba(252,211,77,0.45)] transition hover:bg-amber-200"
+            className="inline-flex min-h-16 items-center justify-center gap-2 rounded-lg bg-amber-300 px-11 text-xl font-bold text-slate-950 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.55)] transition hover:bg-amber-200"
           >
             <RotateCcw className="h-5 w-5" />
             Play Again
@@ -1259,8 +1300,8 @@ function ResultStat({
 }) {
   return (
     <div className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-3">
-      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">{label}</p>
-      <p className={`mt-1 font-mono text-2xl font-black ${tone === "gold" ? "text-amber-100" : "text-white"}`}>{value}</p>
+      <p className="text-xs font-medium text-slate-400">{label}</p>
+      <p className={`mt-1 fd-display fd-numeric text-2xl font-bold ${tone === "gold" ? "text-amber-100" : "text-white"}`}>{value}</p>
     </div>
   );
 }

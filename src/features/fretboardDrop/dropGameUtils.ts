@@ -1,3 +1,4 @@
+import { pickAdaptiveCandidate, type CellNeedWeights } from "./adaptiveTargeting";
 import type { Note } from "@/lib/fretboard";
 import { buildEligibleFretboardTargets, createFretboardTarget, type FretboardTarget } from "@/lib/fretboardTargets";
 import type {
@@ -721,8 +722,12 @@ export function makeDropTarget(
   stringSelection: DropStringSelection = ALL_DROP_STRING_INDEXES,
   practiceContext: DropPracticeContext = DEFAULT_DROP_PRACTICE_CONTEXT,
   durationOptions: DropDurationOptions = {},
+  adaptiveWeights: CellNeedWeights | null = null,
 ): DropTarget {
   const playableNotes = getSelectedPracticeNotes(practiceContext);
+  if (adaptiveWeights) {
+    return makeAdaptiveDropTarget(seed, now, score, previousNote, stringSelection, playableNotes, durationOptions, adaptiveWeights);
+  }
   let note = playableNotes[Math.floor(Math.random() * playableNotes.length)];
   if (playableNotes.length > 1 && note === previousNote) {
     const currentIndex = playableNotes.indexOf(note);
@@ -739,6 +744,52 @@ export function makeDropTarget(
     targetKey: targetIdentity.targetKey,
     stringId: targetIdentity.stringId,
     note,
+    stringIndex: targetIdentity.stringIndex as DropStringIndex,
+    fret: targetIdentity.fret,
+    startedAt: now,
+    durationMs: getDropDurationMs(score, { ...durationOptions, seed }),
+    stageXPercent: stagePosition.stageXPercent,
+    stageYPercent: stagePosition.stageYPercent,
+  };
+}
+
+function makeAdaptiveDropTarget(
+  seed: number,
+  now: number,
+  score: number,
+  previousNote: Note | undefined,
+  stringSelection: DropStringSelection,
+  playableNotes: readonly Note[],
+  durationOptions: DropDurationOptions,
+  adaptiveWeights: CellNeedWeights,
+): DropTarget {
+  const notes = playableNotes.length > 1 && previousNote
+    ? playableNotes.filter((playableNote) => playableNote !== previousNote)
+    : playableNotes;
+  const scopedTargets = buildEligibleFretboardTargets({
+    selectedStringIndexes: normalizeStringSelection(stringSelection),
+    minFret: DROP_MIN_FRET,
+    maxFret: DROP_MAX_FRET,
+    selectedNotes: notes,
+    includeOpenStrings: true,
+  });
+  const candidates = scopedTargets.length > 0
+    ? scopedTargets
+    : buildEligibleFretboardTargets({
+      selectedStringIndexes: ALL_DROP_STRING_INDEXES,
+      minFret: DROP_MIN_FRET,
+      maxFret: DROP_MAX_FRET,
+      selectedNotes: notes,
+      includeOpenStrings: true,
+    });
+  const targetIdentity = pickAdaptiveCandidate(candidates, adaptiveWeights);
+  const stagePosition = pickPromptStagePosition(seed, durationOptions.occupiedStagePositions ?? []);
+
+  return {
+    id: seed,
+    targetKey: targetIdentity.targetKey,
+    stringId: targetIdentity.stringId,
+    note: targetIdentity.note as Note,
     stringIndex: targetIdentity.stringIndex as DropStringIndex,
     fret: targetIdentity.fret,
     startedAt: now,
@@ -874,6 +925,7 @@ export type SpawnStreamTargetInput = {
   runFormat?: DropRunFormat;
   survivalResponseWindowMs?: number;
   inputLocked?: boolean;
+  adaptiveWeights?: CellNeedWeights | null;
 };
 
 export function shouldSpawnStreamTarget(
@@ -938,6 +990,7 @@ export function spawnStreamTarget(input: SpawnStreamTargetInput): {
       input.stringSelection,
       input.practiceContext,
       durationOptions,
+      input.adaptiveWeights ?? null,
     );
 
   return {
@@ -979,6 +1032,7 @@ export function createInitialDropState(now: number = 0): DropGameState {
     isHorizontalMode: true,
     speedMode: DEFAULT_FIRST_TIME_DROP_SPEED_MODE,
     focusPool: [],
+    adaptiveWeights: null,
     bestScoreAtStart: 0,
   };
 }
