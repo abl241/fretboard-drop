@@ -4,6 +4,8 @@ A fast arcade game for learning the notes on a guitar neck. A note name drops to
 
 It started as one practice mode inside GuitarRise, a larger guitar training app, and was split out into its own React app. It runs on the web and on iOS through Capacitor.
 
+**Play it:** [fretboard-drop-tau.vercel.app](https://fretboard-drop-tau.vercel.app/)
+
 ![Fretboard Drop home screen](docs/screenshots/home.png)
 
 ## What's in it
